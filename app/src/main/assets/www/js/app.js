@@ -1352,6 +1352,7 @@
 
     // Google Maps Turn-by-Turn UI
     if ($('mapsNavToggle')) $('mapsNavToggle').checked = ws.mapsNavEnabled !== false;
+    if ($('mapsVibrateToggle')) $('mapsVibrateToggle').checked = ws.mapsVibrateEnabled !== false;
     if ($('mapsLiveInstruction')) {
       $('mapsLiveInstruction').textContent = ws.navInstruction || '🧭 Chưa có dẫn đường nào đang chạy';
     }
@@ -1937,6 +1938,10 @@
       Watch.setMapsNavEnabled(e.target.checked);
       showToast(e.target.checked ? 'Đã bật tự đẩy chỉ đường Google Maps lên FB058!' : 'Đã tắt chuyển tiếp Google Maps.');
     });
+    $('mapsVibrateToggle').addEventListener('change', (e) => {
+      Watch.setMapsVibrateEnabled(e.target.checked);
+      showToast(e.target.checked ? 'Đã bật rung mạnh phân biệt Trái/Phải trên FB058!' : 'Đã tắt rung khi dẫn đường.');
+    });
     $('openMapsBtn').addEventListener('click', () => {
       const dest = ($('mapsDestInput').value || '').trim() || 'Phòng gym gần đây';
       const res = Watch.openGoogleMapsNav(dest);
@@ -1949,8 +1954,12 @@
         showToast(res.message);
       });
     });
+    $('testMapsLeftBtn').addEventListener('click', () => {
+      const res = Watch.sendTestMapsTurn('left');
+      showToast(res.message);
+    });
     $('testMapsBtn').addEventListener('click', () => {
-      const res = Watch.sendTestMapsDirection();
+      const res = Watch.sendTestMapsTurn('right');
       showToast(res.message);
     });
 

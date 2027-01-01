@@ -32,6 +32,7 @@
     musicArtist: '',
     musicPlaying: false,
     mapsNavEnabled: true,
+    mapsVibrateEnabled: true,
     navActive: false,
     navInstruction: '',
     navSubtext: '',
@@ -90,6 +91,7 @@
       state.musicArtist = String(s.musicArtist || '');
       state.musicPlaying = Boolean(s.musicPlaying);
       state.mapsNavEnabled = typeof s.mapsNavEnabled === 'boolean' ? s.mapsNavEnabled : true;
+      state.mapsVibrateEnabled = typeof s.mapsVibrateEnabled === 'boolean' ? s.mapsVibrateEnabled : true;
       state.navActive = Boolean(s.navActive);
       state.navInstruction = String(s.navInstruction || '');
       state.navSubtext = String(s.navSubtext || '');
@@ -144,6 +146,7 @@
       musicArtist: state.musicArtist,
       musicPlaying: state.musicPlaying,
       mapsNavEnabled: state.mapsNavEnabled,
+      mapsVibrateEnabled: state.mapsVibrateEnabled,
       navActive: state.navActive,
       navInstruction: state.navInstruction,
       navSubtext: state.navSubtext,
@@ -298,6 +301,10 @@
     if (hasNative()) global.AndroidWatch.setMapsNavEnabled(Boolean(enabled));
   }
 
+  function setMapsVibrateEnabled(enabled) {
+    if (hasNative()) global.AndroidWatch.setMapsVibrateEnabled(Boolean(enabled));
+  }
+
   function setHrAlertMax(bpm) {
     if (hasNative()) global.AndroidWatch.setHrAlertMax(Number(bpm) || 170);
   }
@@ -317,7 +324,14 @@
   function sendTestMapsDirection() {
     if (!hasNative()) return { ok: false, message: 'Cần app Android APK.' };
     global.AndroidWatch.sendTestMapsDirection();
-    return { ok: true, message: 'Đã gửi thử chỉ đường Google Maps lên FB058!' };
+    return { ok: true, message: 'Đã gửi thử Rẽ phải (2 nhịp rung) lên FB058!' };
+  }
+
+  function sendTestMapsTurn(direction) {
+    if (!hasNative()) return { ok: false, message: 'Cần app Android APK.' };
+    global.AndroidWatch.sendTestMapsTurn(String(direction || 'right'));
+    const label = direction === 'left' ? 'Rẽ trái (1 nhịp rung)' : direction === 'arrive' ? 'Đến nơi (3 nhịp rung)' : 'Rẽ phải (2 nhịp rung)';
+    return { ok: true, message: 'Đã gửi thử ' + label + ' lên FB058!' };
   }
 
   async function requestNotificationPermission() {
@@ -458,10 +472,12 @@
     mediaControl: mediaControl,
     pushMusicToWatch: pushMusicToWatch,
     setMapsNavEnabled: setMapsNavEnabled,
+    setMapsVibrateEnabled: setMapsVibrateEnabled,
     setHrAlertMax: setHrAlertMax,
     queryPastHeartRate: queryPastHeartRate,
     openGoogleMapsNav: openGoogleMapsNav,
     sendTestMapsDirection: sendTestMapsDirection,
+    sendTestMapsTurn: sendTestMapsTurn,
     requestNotificationPermission: requestNotificationPermission,
     pushToWatch: pushToWatch,
     syncTime: syncTime,

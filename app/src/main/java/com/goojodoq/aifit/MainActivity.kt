@@ -405,6 +405,15 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         }
 
         @JavascriptInterface
+        fun setMapsVibrateEnabled(enabled: Boolean) {
+            getSharedPreferences(WatchBleService.PREFS_NAME, MODE_PRIVATE).edit()
+                .putBoolean(WatchBleService.KEY_MAPS_VIBRATE, enabled)
+                .apply()
+            WatchStateBus.mapsVibrateEnabled = enabled
+            WatchStateBus.emitState()
+        }
+
+        @JavascriptInterface
         fun setHrAlertMax(bpm: Int) {
             val safe = bpm.coerceIn(130, 210)
             getSharedPreferences(WatchBleService.PREFS_NAME, MODE_PRIVATE).edit()
@@ -440,19 +449,27 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         }
 
         @JavascriptInterface
-        fun sendTestMapsDirection() {
-            val instr = "➡ Rẽ phải 150m"
-            val sub = "Đường Láng • Còn 4 phút"
+        fun sendTestMapsTurn(direction: String) {
+            val (instr, sub, vib) = when (direction.lowercase()) {
+                "left" -> Triple("⬅ Rẽ trái 120m", "Nguyễn Chí Thanh • Còn 3 phút", 1)
+                "arrive" -> Triple("🏁 Đã đến điểm đến", "GOOJODOQ AI Fit dẫn đường", 3)
+                else -> Triple("➡ Rẽ phải 150m", "Đường Láng • Còn 4 phút", 2)
+            }
             WatchStateBus.navActive = true
             WatchStateBus.navInstruction = instr
             WatchStateBus.navSubtext = sub
             WatchStateBus.navUpdatedAt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
             WatchStateBus.emitState()
-            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SEND_NOTIF) {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SEND_MAPS_NAV) {
                 putExtra(WatchBleService.EXTRA_TITLE, "Maps")
                 putExtra(WatchBleService.EXTRA_BODY, "$instr\n$sub")
-                putExtra(WatchBleService.EXTRA_TYPE, MoyoungProtocol.NOTIFY_OTHER)
+                putExtra(WatchBleService.EXTRA_VIBRATE_COUNT, vib)
             }
+        }
+
+        @JavascriptInterface
+        fun sendTestMapsDirection() {
+            sendTestMapsTurn("right")
         }
     }
 }

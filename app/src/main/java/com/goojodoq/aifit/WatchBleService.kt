@@ -30,6 +30,9 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.ParcelUuid
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -50,6 +53,7 @@ class WatchBleService : Service() {
         const val KEY_HR_ALERT_MAX = "hr_alert_max"
         const val KEY_FORWARD_NOTIF = "forward_notif"
         const val KEY_MAPS_NAV = "maps_nav_enabled"
+        const val KEY_MAPS_VIBRATE = "maps_vibrate_enabled"
         const val KEY_GOAL_STEPS = "goal_steps"
         const val DEFAULT_MAC = "AF:57:10:EA:15:F3"
 
@@ -70,6 +74,7 @@ class WatchBleService : Service() {
         const val ACTION_SET_AUTO_HR = "com.goojodoq.aifit.SET_AUTO_HR"
         const val ACTION_SET_GOAL_STEPS = "com.goojodoq.aifit.SET_GOAL_STEPS"
         const val ACTION_SEND_NOTIF = "com.goojodoq.aifit.SEND_NOTIF"
+        const val ACTION_SEND_MAPS_NAV = "com.goojodoq.aifit.SEND_MAPS_NAV"
         const val ACTION_SYNC_MUSIC_INFO = "com.goojodoq.aifit.SYNC_MUSIC_INFO"
         const val ACTION_MEDIA_CONTROL = "com.goojodoq.aifit.MEDIA_CONTROL"
         const val ACTION_QUERY_PAST_HR = "com.goojodoq.aifit.QUERY_PAST_HR"
@@ -86,6 +91,7 @@ class WatchBleService : Service() {
         const val EXTRA_PLAYING = "playing"
         const val EXTRA_OP = "op"
         const val EXTRA_TYPE = "type"
+        const val EXTRA_VIBRATE_COUNT = "vibrate_count"
         const val EXTRA_HEX = "hex"
 
         fun dispatch(context: Context, action: String, extras: (Intent.() -> Unit)? = null) {
@@ -249,6 +255,17 @@ class WatchBleService : Service() {
                 val nType = intent.getIntExtra(EXTRA_TYPE, MoyoungProtocol.NOTIFY_OTHER)
                 sendCommand(MoyoungProtocol.CMD_SEND_MESSAGE, MoyoungProtocol.notifyPayload(title, body, nType), "notify")
             }
+            ACTION_SEND_MAPS_NAV -> {
+                val title = intent.getStringExtra(EXTRA_TITLE) ?: "Maps"
+                val body = intent.getStringExtra(EXTRA_BODY) ?: ""
+                val vibCount = intent.getIntExtra(EXTRA_VIBRATE_COUNT, 1).coerceIn(1, 3)
+                // Use NOTIFY_SMS so FB058 wakes screen and shows turn alert reliably
+                sendCommand(MoyoungProtocol.CMD_SEND_MESSAGE, MoyoungProtocol.notifyPayload(title, body, MoyoungProtocol.NOTIFY_SMS), "maps_nav")
+                if (WatchStateBus.mapsVibrateEnabled) {
+                    triggerMapsVibrationBurst(vibCount)
+                    WatchStateBus.addLog("ok", "Maps rung $vibCount nhịp: ${body.replace("\n", " • ").take(60)}")
+                }
+            }
             ACTION_SYNC_MUSIC_INFO -> {
                 val title = intent.getStringExtra(EXTRA_TITLE) ?: ""
                 val artist = intent.getStringExtra(EXTRA_ARTIST) ?: ""
@@ -304,6 +321,44 @@ class WatchBleService : Service() {
         WatchStateBus.hrAlertMax = prefs.getInt(KEY_HR_ALERT_MAX, 170)
         WatchStateBus.forwardNotifications = prefs.getBoolean(KEY_FORWARD_NOTIF, true)
         WatchStateBus.mapsNavEnabled = prefs.getBoolean(KEY_MAPS_NAV, true)
+        WatchStateBus.mapsVibrateEnabled = prefs.getBoolean(KEY_MAPS_VIBRATE, true)
+    }
+
+    private fun triggerMapsVibrationBurst(count: Int) {
+        val pulses = count.coerceIn(1, 3)
+        // Schedule distinct watch motor buzz bursts via CMD_FIND_MY_WATCH (97)
+        val delays = longArrayOf(400L, 2100L, 3800L)
+        for (i in 0 until pulses) {
+            handler.postDelayed({
+                if (WatchStateBus.connected) {
+                    sendCommand(MoyoungProtocol.CMD_FIND_MY_WATCH, ByteArray(0), "maps_buzz_${i + 1}")
+                }
+            }, delays[i])
+        }
+        // Mirror matching vibration on phone so user feels turn alert in pocket too
+        try {
+            val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            if (vibrator != null && vibrator.hasVibrator()) {
+                val pattern = when (pulses) {
+                    1 -> longArrayOf(0, 320)
+                    2 -> longArrayOf(0, 260, 180, 260)
+                    else -> longArrayOf(0, 240, 140, 240, 140, 320)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+                } else {
+                    @Suppress("DEPRECATION")
+                    vibrator.vibrate(pattern, -1)
+                }
+            }
+        } catch (_: Exception) {
+            // ignore vibrator issues
+        }
     }
 
     private fun handlePhoneMediaOperation(op: Int) {

@@ -480,7 +480,20 @@
             <button class="prompt-chip" type="button" data-maps-dest="Công viên gần đây">🌳 Công viên</button>
             <button class="prompt-chip" type="button" data-maps-dest="Bệnh viện gần đây">🏥 Bệnh viện</button>
           </div>
-          <button id="testMapsBtn" class="btn btn-outline btn-xs" style="width:100%;" type="button">📡 Gửi thử chỉ đường lên FB058</button>
+          <div class="setting-row" style="padding:8px 0;">
+            <div>
+              <div class="setting-name">📳 Rung mạnh FB058 khi sắp rẽ</div>
+              <div class="setting-sub">⬅ Trái: 1 nhịp • ➡ Phải: 2 nhịp • 🏁 Đến nơi: 3 nhịp</div>
+            </div>
+            <label class="switch">
+              <input id="mapsVibrateToggle" type="checkbox" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="wf-actions-row">
+            <button id="testMapsLeftBtn" class="btn btn-outline btn-xs" type="button">⬅ Thử Trái (1 rung)</button>
+            <button id="testMapsBtn" class="btn btn-outline btn-xs" type="button">➡ Thử Phải (2 rung)</button>
+          </div>
         </div>
 
         <!-- Sync mode switcher -->
@@ -566,7 +579,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <span class="version-badge" id="appVersionLabel">v2.2.0 Native</span>
+            <span class="version-badge" id="appVersionLabel">v2.2.1 Native</span>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>

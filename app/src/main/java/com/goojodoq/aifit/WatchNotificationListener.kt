@@ -18,6 +18,7 @@ class WatchNotificationListener : NotificationListenerService() {
     private var lastKey = ""
     private var lastSentAt = 0L
     private var lastMapsText = ""
+    private var lastMapsBucket = ""
     private var lastMapsAt = 0L
     private var lastMusicKey = ""
     private val timeFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
@@ -91,15 +92,24 @@ class WatchNotificationListener : NotificationListenerService() {
 
         if (rawTitle.isEmpty() && rawText.isEmpty()) return
 
-        // Add clear direction arrow for instant glance on FB058 screen
+        // Add clear direction arrow + distinct vibration count for eyes-free riding
         val combinedLower = (rawTitle + " " + rawText).lowercase(Locale.getDefault())
-        val arrow = when {
-            combinedLower.contains("rẽ trái") || combinedLower.contains("turn left") || combinedLower.contains("left") -> "⬅ "
-            combinedLower.contains("rẽ phải") || combinedLower.contains("turn right") || combinedLower.contains("right") -> "➡ "
-            combinedLower.contains("quay đầu") || combinedLower.contains("u-turn") -> "🔄 "
-            combinedLower.contains("đến") || combinedLower.contains("arrived") || combinedLower.contains("destination") -> "🏁 "
-            combinedLower.contains("đi thẳng") || combinedLower.contains("straight") || combinedLower.contains("continue") -> "⬆ "
-            else -> "🧭 "
+        val (arrow, vibCount) = when {
+            combinedLower.contains("rẽ trái") || combinedLower.contains("turn left") || combinedLower.contains("left") -> "⬅ " to 1
+            combinedLower.contains("rẽ phải") || combinedLower.contains("turn right") || combinedLower.contains("right") -> "➡ " to 2
+            combinedLower.contains("quay đầu") || combinedLower.contains("u-turn") -> "🔄 " to 3
+            combinedLower.contains("đến") || combinedLower.contains("arrived") || combinedLower.contains("destination") -> "🏁 " to 3
+            combinedLower.contains("đi thẳng") || combinedLower.contains("straight") || combinedLower.contains("continue") -> "⬆ " to 1
+            else -> "🧭 " to 1
+        }
+
+        // Detect close-turn distance buckets (<= 100m, <= 200m) to trigger timely re-buzz
+        val distMatch = Regex("""(\d+)\s*m\b""").find(combinedLower)
+        val distMeters = distMatch?.groupValues?.get(1)?.toIntOrNull()
+        val bucket = when {
+            distMeters != null && distMeters <= 100 -> "100m"
+            distMeters != null && distMeters <= 200 -> "200m"
+            else -> "far"
         }
 
         val instruction = (arrow + rawTitle.ifEmpty { rawText }).take(60)
@@ -115,14 +125,16 @@ class WatchNotificationListener : NotificationListenerService() {
 
         val now = System.currentTimeMillis()
         val normKey = "$instruction|$detail"
-        if (normKey == lastMapsText && now - lastMapsAt < 8000L) return
+        val enteredCloserZone = (bucket != "far" && bucket != lastMapsBucket)
+        if (!enteredCloserZone && normKey == lastMapsText && now - lastMapsAt < 6000L) return
         lastMapsText = normKey
+        lastMapsBucket = bucket
         lastMapsAt = now
 
-        WatchBleService.dispatch(this, WatchBleService.ACTION_SEND_NOTIF) {
+        WatchBleService.dispatch(this, WatchBleService.ACTION_SEND_MAPS_NAV) {
             putExtra(WatchBleService.EXTRA_TITLE, "Maps")
             putExtra(WatchBleService.EXTRA_BODY, if (detail.isNotEmpty()) "$instruction\n$detail" else instruction)
-            putExtra(WatchBleService.EXTRA_TYPE, MoyoungProtocol.NOTIFY_OTHER)
+            putExtra(WatchBleService.EXTRA_VIBRATE_COUNT, vibCount)
         }
     }
 
