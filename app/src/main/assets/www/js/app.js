@@ -1,0 +1,1808 @@
+(function () {
+  'use strict';
+
+  const Store = window.WorkoutStore;
+  const AI = window.AIEngine;
+  const Watch = window.WatchSync;
+
+  // ==================== RUNTIME STATE ====================
+  let editingUid = null;
+  let activeLibraryFilter = 'all';
+  let historyExpanded = false;
+  let logsExpanded = false;
+  let toastTimer = null;
+  let lastReminderKey = '';
+  let simulatedHr = null;
+
+  // Live Workout Player State
+  const player = {
+    dayIndex: Store.getTodayDayIndex(),
+    exIndex: 0,
+    setIndex: 1,
+    phase: 'idle', // idle | work | rest
+    remainingSec: 0,
+    totalPhaseSec: 1,
+    paused: false,
+    startedAt: null,
+    elapsedSec: 0,
+    timerId: null,
+    elapsedId: null
+  };
+
+  // ==================== DOM HELPERS ====================
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function formatSimpleMarkdown(str) {
+    return escapeHtml(str).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>');
+  }
+
+  function formatClock(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0');
+  }
+
+  function formatShortTime(iso) {
+    try {
+      const d = new Date(iso);
+      return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ' ' +
+        d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function showToast(msg, durationMs) {
+    const el = $('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), durationMs || 3200);
+  }
+
+  function openModal(id) {
+    const el = $(id);
+    if (el) el.classList.remove('hidden');
+  }
+
+  function closeModal(id) {
+    const el = $(id);
+    if (el) el.classList.add('hidden');
+  }
+
+  // ==================== AUDIO & VOICE COACH ====================
+  function playBeep(freq, durMs) {
+    const st = Store.getState();
+    if (!st.profile.soundEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq || 720;
+      gain.gain.value = 0.08;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      setTimeout(() => {
+        osc.stop();
+        ctx.close().catch(() => {});
+      }, durMs || 140);
+    } catch (e) {
+      // ignore audio restrictions
+    }
+  }
+
+  function speakVi(text) {
+    const st = Store.getState();
+    if (!st.profile.voiceEnabled || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'vi-VN';
+      utter.rate = 1.05;
+      window.speechSynthesis.speak(utter);
+    } catch (e) {
+      // ignore speech errors
+    }
+  }
+
+  // ==================== TAB SWITCHING ====================
+  function switchTab(tabId) {
+    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === tabId));
+    document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabId));
+    if (tabId === 'tab-workout') {
+      syncPlayerToDayIfIdle();
+      renderWorkoutTab();
+    } else if (tabId === 'tab-watch') {
+      renderWatchTab();
+    } else if (tabId === 'tab-ai') {
+      renderChat();
+    }
+  }
+
+  // ==================== RENDERING ====================
+  function renderHeader() {
+    const st = Store.getState();
+    const ws = Watch.getStatus();
+    $('planVersionBadge').textContent = 'AI v' + (st.planVersion || 1);
+
+    const dot = $('headerStatusDot');
+    const txt = $('headerStatusText');
+    dot.className = 'dot';
+
+    if (ws.bleConnected) {
+      dot.classList.add('ble');
+      txt.textContent = 'BLE Đã kết nối';
+    } else if (st.profile.syncMode === 'ble') {
+      dot.classList.add('warn');
+      txt.textContent = 'BLE chưa kết nối';
+    } else if (ws.notifPermission === 'granted') {
+      txt.textContent = 'Song song Da Fit • Sẵn sàng';
+    } else {
+      txt.textContent = 'Song song Da Fit';
+    }
+  }
+
+  function renderWatchMirrors() {
+    const st = Store.getState();
+    const scr = st.watchScreen;
+    const ws = Watch.getStatus();
+    const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    const hrVal = ws.heartRate || simulatedHr;
+
+    // Tab 2 mini preview
+    $('mwBadge').textContent = (ws.bleConnected ? 'BLE' : 'DA FIT');
+    $('mwClock').textContent = nowTime;
+    $('mwTitle').textContent = scr.title || 'Sẵn sàng';
+    $('mwSub').textContent = scr.line1 || 'Bấm Bắt đầu để tập';
+    $('mwHr').textContent = hrVal ? String(hrVal) : '--';
+
+    // Tab 4 full preview
+    $('wsBadge').textContent = scr.badge || 'FB058 SYNC';
+    $('wsTime').textContent = nowTime;
+    $('wsHeader').textContent = scr.header || ('AI v' + st.planVersion);
+    $('wsTitle').textContent = scr.title || 'Giảm mỡ – Tăng cơ';
+    $('wsLine1').textContent = scr.line1 || '';
+    $('wsLine2').textContent = scr.line2 || '';
+
+    // Modal preview
+    $('mwsBadge').textContent = scr.badge || 'FB058 SYNC';
+    $('mwsTime').textContent = nowTime;
+    $('mwsHeader').textContent = scr.header || ('AI v' + st.planVersion);
+    $('mwsTitle').textContent = scr.title || 'Giảm mỡ – Tăng cơ';
+    $('mwsLine1').textContent = scr.line1 || '';
+    $('mwsLine2').textContent = scr.line2 || '';
+    $('mwsTimestamp').textContent = 'Cập nhật gần nhất: ' + formatShortTime(scr.updatedAt);
+  }
+
+  function renderPlanTab() {
+    const st = Store.getState();
+    const profile = st.profile;
+    const todayIdx = Store.getTodayDayIndex();
+    const selectedDay = st.weekPlan[st.selectedDayIndex] || st.weekPlan[0];
+    const dayStats = Store.estimateDayStats(selectedDay);
+
+    $('profileLevelVal').textContent = String(profile.level || 2);
+    $('equipmentSelect').value = profile.equipment || 'none';
+    $('durationSelect').value = String(profile.durationMin || 25);
+
+    const kneeBtn = $('kneeSafeToggle');
+    kneeBtn.classList.toggle('active', Boolean(profile.kneeSafe));
+    $('kneeSafeState').textContent = profile.kneeSafe ? 'Bật' : 'Tắt';
+
+    $('statStreak').textContent = String(Store.getStreakDays(st.workoutLogs));
+    $('statSessions').textContent = String(st.workoutLogs.length);
+    $('statTodayKcal').textContent = '~' + dayStats.totalKcal;
+    $('autoPushBadge').textContent = 'Tự đẩy FB058: ' + (profile.autoPushWatch ? 'Bật' : 'Tắt');
+
+    // Completed day keys this week
+    const doneDays = new Set();
+    st.workoutLogs.forEach((l) => {
+      if (typeof l.dayIndex === 'number') {
+        const diffDays = (Date.now() - new Date(l.timestamp).getTime()) / (1000 * 60 * 60 * 24);
+        if (diffDays < 7) doneDays.add(l.dayIndex);
+      }
+    });
+
+    // Day strip
+    const strip = $('dayStrip');
+    strip.innerHTML = st.weekPlan.map((d) => {
+      const classes = ['day-pill'];
+      if (d.dayIndex === st.selectedDayIndex) classes.push('active');
+      if (d.dayIndex === todayIdx) classes.push('today');
+      if (d.isRest) classes.push('rest');
+      if (doneDays.has(d.dayIndex)) classes.push('done');
+      return (
+        '<button type="button" class="' + classes.join(' ') + '" data-day="' + d.dayIndex + '">' +
+        '<span class="dp-label">' + escapeHtml(d.shortLabel) + '</span>' +
+        '<span class="dp-dot"></span>' +
+        '</button>'
+      );
+    }).join('');
+
+    strip.querySelectorAll('.day-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cur = Store.getState();
+        cur.selectedDayIndex = parseInt(btn.dataset.day, 10);
+        Store.saveState(cur);
+        renderPlanTab();
+      });
+    });
+
+    // Day summary
+    $('selectedDayKicker').textContent = selectedDay.dayIndex === todayIdx
+      ? 'Hôm nay • ' + selectedDay.shortLabel
+      : 'Lịch ngày ' + selectedDay.shortLabel;
+    $('selectedDayTitle').textContent = selectedDay.title;
+    $('selectedDayMeta').textContent =
+      selectedDay.exercises.length + ' bài • ~' + dayStats.totalMin + ' phút • ~' + dayStats.totalKcal + ' kcal';
+
+    // Exercise list
+    const listEl = $('exerciseList');
+    if (!selectedDay.exercises.length) {
+      listEl.innerHTML = '<div class="card"><p class="muted-note">Chưa có bài tập nào cho ngày này. Bấm "+ Thêm bài" để tạo danh sách riêng.</p></div>';
+    } else {
+      listEl.innerHTML = selectedDay.exercises.map((item, idx) => {
+        const meta = Store.GROUP_META[item.group] || { icon: '💪', label: 'Bài tập' };
+        const targetText = Store.formatTarget(item);
+        return (
+          '<div class="ex-card">' +
+            '<div class="ex-icon">' + meta.icon + '</div>' +
+            '<div class="ex-body" data-edit-uid="' + escapeHtml(item.uid) + '">' +
+              '<div class="ex-name">' + escapeHtml(item.name) + '</div>' +
+              '<div class="ex-meta">' + item.sets + ' hiệp × ' + targetText + ' • Nghỉ ' + item.restSec + 's</div>' +
+              '<div class="ex-tip">' + escapeHtml(item.tip || '') + '</div>' +
+            '</div>' +
+            '<div class="ex-actions">' +
+              '<button type="button" class="ex-move-btn" data-move="up" data-idx="' + idx + '"' + (idx === 0 ? ' disabled' : '') + ' title="Đưa lên">▲</button>' +
+              '<button type="button" class="ex-move-btn" data-move="down" data-idx="' + idx + '"' + (idx === selectedDay.exercises.length - 1 ? ' disabled' : '') + ' title="Đưa xuống">▼</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+
+      listEl.querySelectorAll('[data-edit-uid]').forEach((el) => {
+        el.addEventListener('click', () => openEditExerciseModal(el.dataset.editUid));
+      });
+      listEl.querySelectorAll('.ex-move-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = parseInt(btn.dataset.idx, 10);
+          const dir = btn.dataset.move === 'up' ? -1 : 1;
+          moveExercise(st.selectedDayIndex, idx, idx + dir);
+        });
+      });
+    }
+
+    // Upgrade history
+    $('historyCountLabel').textContent = st.upgradeHistory.length + ' phiên bản đã lưu';
+    const histEl = $('upgradeHistoryList');
+    histEl.innerHTML = st.upgradeHistory.slice(0, 12).map((h) => {
+      const changesHtml = Array.isArray(h.changes) && h.changes.length
+        ? '<ul class="history-changes">' + h.changes.map((c) => '<li>' + escapeHtml(c) + '</li>').join('') + '</ul>'
+        : '';
+      return (
+        '<div class="history-item">' +
+          '<div class="history-item-head">' +
+            '<span class="history-item-ver">AI v' + h.version + (h.watchSynced ? ' • ✓ Đã đẩy FB058' : '') + '</span>' +
+            '<span class="history-item-time">' + formatShortTime(h.timestamp) + '</span>' +
+          '</div>' +
+          '<div class="history-item-sum">' + escapeHtml(h.summary) + '</div>' +
+          changesHtml +
+        '</div>'
+      );
+    }).join('');
+  }
+
+  function moveExercise(dayIdx, fromIdx, toIdx) {
+    const st = Store.getState();
+    const list = st.weekPlan[dayIdx].exercises;
+    if (toIdx < 0 || toIdx >= list.length) return;
+    const [moved] = list.splice(fromIdx, 1);
+    list.splice(toIdx, 0, moved);
+    Store.saveState(st);
+    renderPlanTab();
+  }
+
+  // ==================== WATCH TEXT & 240x296 WATCH FACE GENERATOR ====================
+  function shortenExName(name) {
+    return String(name || '')
+      .replace(/\s*\([^)]*\)\s*/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function formatDayWatchList(day) {
+    if (!day || !Array.isArray(day.exercises) || !day.exercises.length) {
+      return 'Chưa có bài tập nào.';
+    }
+    if (AI && AI.formatDayWatchBody) {
+      return AI.formatDayWatchBody(day);
+    }
+    return day.exercises.slice(0, 6).map((ex, idx) => {
+      const unit = ex.type === 'time' ? (ex.target + 's') : String(ex.target);
+      return (idx + 1) + '. ' + shortenExName(ex.name) + ' ' + ex.sets + 'x' + unit;
+    }).join('\n');
+  }
+
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function truncateCanvasText(ctx, text, maxWidth) {
+    let s = String(text || '');
+    if (ctx.measureText(s).width <= maxWidth) return s;
+    while (s.length > 3 && ctx.measureText(s + '…').width > maxWidth) {
+      s = s.slice(0, -1);
+    }
+    return s + '…';
+  }
+
+  function renderWatchFaceCanvas() {
+    const canvas = $('watchFaceCanvas');
+    if (!canvas || !canvas.getContext) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width;  // 480 (2x 240)
+    const H = canvas.height; // 592 (2x 296)
+
+    const st = Store.getState();
+    const day = st.weekPlan[st.selectedDayIndex] || st.weekPlan[0];
+    const contentMode = ($('wfContentSelect') && $('wfContentSelect').value) || 'week';
+    const clockPos = ($('wfClockPosSelect') && $('wfClockPosSelect').value) || 'top';
+    const themeKey = ($('wfThemeSelect') && $('wfThemeSelect').value) || 'oled';
+
+    const themes = {
+      oled: { bg1: '#04070b', bg2: '#09121a', card: 'rgba(255,255,255,0.08)', accent: '#2dd4bf', accent2: '#a3e635', title: '#ffffff', text: '#e2e8f0', muted: '#94a3b8' },
+      navy: { bg1: '#071524', bg2: '#0c2338', card: 'rgba(56,189,248,0.13)', accent: '#38bdf8', accent2: '#2dd4bf', title: '#f8fafc', text: '#e0f2fe', muted: '#7dd3fc' },
+      sport: { bg1: '#120a21', bg2: '#1d0f35', card: 'rgba(192,132,252,0.14)', accent: '#c084fc', accent2: '#facc15', title: '#faf5ff', text: '#f3e8ff', muted: '#c4b5fd' }
+    };
+    const th = themes[themeKey] || themes.oled;
+
+    // Pure full-bleed background gradient (no watermark, no outer stroke)
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, th.bg1);
+    bg.addColorStop(1, th.bg2);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle corner ambient glow
+    const glowY = clockPos === 'bottom' ? H * 0.16 : H * 0.18;
+    const glow = ctx.createRadialGradient(W * 0.82, glowY, 16, W * 0.82, glowY, 220);
+    glow.addColorStop(0, themeKey === 'sport' ? 'rgba(192,132,252,0.16)' : 'rgba(45,212,191,0.14)');
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    // Exact calibrated safe zones for GOOJODOQ FB058 Da Fit clock overlay
+    let startY = 48;
+    let endY = 544;
+    if (clockPos === 'top') {
+      // Top 250px reserved cleanly for ♥ BPM + 09:28 + SUN 0928
+      startY = 250;
+      endY = 552;
+    } else if (clockPos === 'bottom') {
+      // Bottom 246px reserved cleanly for Da Fit clock
+      startY = 44;
+      endY = 346;
+    }
+
+    const basePadX = 34;
+    const baseInnerW = W - basePadX * 2;
+    const availH = endY - startY;
+
+    // Compact single-line header
+    const headerH = 34;
+    const pillText = contentMode === 'week'
+      ? ('C' + (st.profile.level || 2) + ' • TẠI NHÀ')
+      : ('v' + (st.planVersion || 1) + ' • C' + (st.profile.level || 2));
+    ctx.font = '700 16px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    const pillW = ctx.measureText(pillText).width + 22;
+    const pillX = basePadX + baseInnerW - pillW;
+    drawRoundedRect(ctx, pillX, startY + 2, pillW, 30, 15);
+    ctx.fillStyle = themeKey === 'sport' ? 'rgba(192,132,252,0.22)' : 'rgba(45,212,191,0.18)';
+    ctx.fill();
+    ctx.fillStyle = th.accent;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.fillText(pillText, pillX + pillW / 2, startY + 17);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = th.title;
+    ctx.font = '800 22px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    const cleanTitle = contentMode === 'week'
+      ? 'LỊCH TẬP CẢ TUẦN'
+      : (day.shortLabel + ' • ' + day.title);
+    ctx.fillText(truncateCanvasText(ctx, cleanTitle, baseInnerW - pillW - 12), basePadX, startY + 17);
+
+    // Subtle divider line under header
+    const divY = startY + headerH + 4;
+    ctx.fillStyle = themeKey === 'sport' ? 'rgba(192,132,252,0.28)' : 'rgba(45,212,191,0.25)';
+    ctx.fillRect(basePadX, divY, baseInnerW, 2);
+
+    const listTop = divY + 8;
+    const listAvail = Math.max(120, endY - listTop);
+
+    if (contentMode === 'week') {
+      // 7-day weekly overview — set watch face once, use every day!
+      const days = st.weekPlan || [];
+      const rowGap = 5;
+      const rowH = Math.min(44, Math.floor((listAvail - rowGap * Math.max(0, days.length - 1)) / Math.max(1, days.length)));
+
+      for (let i = 0; i < days.length; i++) {
+        const d = days[i];
+        const ry = listTop + i * (rowH + rowGap);
+        const nearCurve = (ry + rowH > H - 96) || (ry < 82);
+        const padX = nearCurve ? 46 : 32;
+        const innerW = W - padX * 2;
+
+        drawRoundedRect(ctx, padX, ry, innerW, rowH, 10);
+        ctx.fillStyle = th.card;
+        ctx.fill();
+
+        // Day short label badge on left (T2..CN)
+        const dayBadgeW = 48;
+        const dayBadgeH = Math.max(20, rowH - 8);
+        drawRoundedRect(ctx, padX + 5, ry + Math.round((rowH - dayBadgeH) / 2), dayBadgeW, dayBadgeH, 7);
+        ctx.fillStyle = d.isRest
+          ? 'rgba(74,222,128,0.2)'
+          : (themeKey === 'sport' ? 'rgba(192,132,252,0.24)' : 'rgba(45,212,191,0.22)');
+        ctx.fill();
+
+        ctx.fillStyle = d.isRest ? '#4ade80' : th.accent;
+        ctx.font = '800 15px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(d.shortLabel || ('N' + (i + 1)), padX + 5 + dayBadgeW / 2, ry + rowH / 2);
+
+        // Duration / rest pill on right
+        const rightStr = d.isRest ? 'Nhẹ' : ('~' + Store.estimateDayStats(d).totalMin + 'p');
+        ctx.font = '700 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        const rightW = Math.max(46, ctx.measureText(rightStr).width + 12);
+        ctx.fillStyle = d.isRest ? '#86efac' : th.accent2;
+        ctx.textAlign = 'right';
+        ctx.fillText(rightStr, padX + innerW - 10, ry + rowH / 2);
+
+        // Day title in middle
+        ctx.textAlign = 'left';
+        ctx.fillStyle = d.isRest ? '#cbd5e1' : th.text;
+        ctx.font = '700 ' + (rowH >= 36 ? '17' : '15') + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        const maxTitleW = innerW - dayBadgeW - rightW - 28;
+        ctx.fillText(truncateCanvasText(ctx, d.title || '', maxTitleW), padX + dayBadgeW + 14, ry + rowH / 2);
+      }
+      return;
+    }
+
+    // Single-day corner-safe exercise rows
+    const maxItems = Math.min(day.exercises.length, clockPos === 'none' ? 6 : 5);
+    const rowGap = 7;
+    const rowH = Math.min(52, Math.floor((listAvail - rowGap * Math.max(0, maxItems - 1)) / Math.max(1, maxItems)));
+
+    for (let i = 0; i < maxItems; i++) {
+      const ex = day.exercises[i];
+      const ry = listTop + i * (rowH + rowGap);
+      // Extra horizontal inset on rows near the FB058 strongly rounded corners
+      const nearBottomCurve = (ry + rowH > H - 96);
+      const nearTopCurve = (ry < 82);
+      const padX = (nearBottomCurve || nearTopCurve) ? 44 : basePadX;
+      const innerW = W - padX * 2;
+
+      drawRoundedRect(ctx, padX, ry, innerW, rowH, 13);
+      ctx.fillStyle = th.card;
+      ctx.fill();
+
+      // Right-aligned sets x target badge
+      const badgeStr = ex.sets + '×' + ex.target + (ex.type === 'time' ? 's' : '');
+      const badgeFontSize = rowH >= 44 ? 19 : 17;
+      ctx.font = '800 ' + badgeFontSize + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      const badgeW = Math.max(72, ctx.measureText(badgeStr).width + 18);
+      const badgeH = Math.min(30, rowH - 10);
+      const bx = padX + innerW - badgeW - 7;
+      const by = ry + Math.round((rowH - badgeH) / 2);
+      drawRoundedRect(ctx, bx, by, badgeW, badgeH, 9);
+      ctx.fillStyle = themeKey === 'sport' ? 'rgba(250,204,21,0.2)' : 'rgba(163,230,53,0.18)';
+      ctx.fill();
+
+      ctx.fillStyle = th.accent2;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+      ctx.fillText(badgeStr, bx + badgeW / 2, by + badgeH / 2);
+
+      // Left-aligned exercise name
+      ctx.textAlign = 'left';
+      ctx.fillStyle = th.text;
+      const nameFontSize = rowH >= 46 ? 20 : 18;
+      ctx.font = '700 ' + nameFontSize + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      const maxNameW = innerW - badgeW - 28;
+      const label = (i + 1) + '. ' + shortenExName(ex.name);
+      ctx.fillText(truncateCanvasText(ctx, label, maxNameW), padX + 12, ry + rowH / 2);
+    }
+
+    if (day.exercises.length > maxItems && availH >= 280) {
+      ctx.fillStyle = th.muted;
+      ctx.font = '600 15px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText('+ ' + (day.exercises.length - maxItems) + ' bài nữa trong app', W / 2, Math.min(H - 18, endY + 18));
+      ctx.textAlign = 'left';
+    }
+  }
+
+  function openWatchFaceModal() {
+    renderWatchFaceCanvas();
+    openModal('watchFaceModal');
+  }
+
+  function getWatchFaceFilename() {
+    const st = Store.getState();
+    const contentMode = ($('wfContentSelect') && $('wfContentSelect').value) || 'week';
+    if (contentMode === 'week') {
+      return 'FB058-lich-ca-tuan-v' + (st.planVersion || 1) + '.png';
+    }
+    const day = st.weekPlan[st.selectedDayIndex] || st.weekPlan[0];
+    return 'FB058-lich-tap-' + (day.shortLabel || 'hom-nay') + '-v' + (st.planVersion || 1) + '.png';
+  }
+
+  function downloadWatchFacePng() {
+    const canvas = $('watchFaceCanvas');
+    if (!canvas) return;
+    const filename = getWatchFaceFilename();
+    const triggerDownload = (url, revoke) => {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      if (revoke) setTimeout(() => URL.revokeObjectURL(url), 2000);
+      showToast('⬇ Đã tải ảnh ' + filename + ' — vào Da Fit để đặt làm mặt đồng hồ!', 3800);
+    };
+    if (canvas.toBlob) {
+      canvas.toBlob((blob) => {
+        if (blob) triggerDownload(URL.createObjectURL(blob), true);
+        else triggerDownload(canvas.toDataURL('image/png'), false);
+      }, 'image/png');
+    } else {
+      triggerDownload(canvas.toDataURL('image/png'), false);
+    }
+  }
+
+  function shareWatchFacePng() {
+    const canvas = $('watchFaceCanvas');
+    if (!canvas) return;
+    const filename = getWatchFaceFilename();
+    if (!canvas.toBlob || !navigator.share) {
+      downloadWatchFacePng();
+      return;
+    }
+    canvas.toBlob(async (blob) => {
+      if (!blob) {
+        downloadWatchFacePng();
+        return;
+      }
+      try {
+        const file = new File([blob], filename, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: 'Mặt đồng hồ GOOJODOQ FB058',
+            text: 'Ảnh lịch tập chuẩn 240×296 cho GOOJODOQ FB058'
+          });
+          return;
+        }
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+      }
+      downloadWatchFacePng();
+    }, 'image/png');
+  }
+
+  // ==================== APPLY UPGRADE & AUTO PUSH ====================
+  async function applyPlanUpgrade(upgrade, sourceLabel) {
+    const st = Store.getState();
+    st.weekPlan = upgrade.newPlan;
+    st.planVersion = upgrade.newVersion;
+    if (upgrade.nextProfilePatch) {
+      st.profile = Object.assign({}, st.profile, upgrade.nextProfilePatch);
+    }
+
+    const activeDay = st.weekPlan[st.selectedDayIndex] || st.weekPlan[0];
+    let pushResult = null;
+    if (st.profile.autoPushWatch) {
+      pushResult = await Watch.pushToWatch({
+        title: activeDay.shortLabel + ': ' + activeDay.title + ' (v' + upgrade.newVersion + ')',
+        body: formatDayWatchList(activeDay),
+        header: 'AI ĐÃ NÂNG CẤP v' + upgrade.newVersion,
+        screenTitle: 'Cấp ' + upgrade.newLevel + ' • ' + (activeDay.title || ''),
+        line1: upgrade.changes[0] ? upgrade.changes[0].slice(0, 32) : 'Đã tối ưu lộ trình',
+        line2: activeDay.exercises.length + ' bài • Tự đẩy FB058',
+        kind: 'upgrade'
+      });
+    }
+
+    st.upgradeHistory.unshift({
+      id: 'up_' + Date.now(),
+      version: upgrade.newVersion,
+      timestamp: new Date().toISOString(),
+      source: sourceLabel || 'ai',
+      summary: upgrade.summary,
+      changes: upgrade.changes,
+      watchSynced: Boolean(pushResult && pushResult.ok)
+    });
+    if (st.upgradeHistory.length > 30) st.upgradeHistory = st.upgradeHistory.slice(0, 30);
+
+    Store.saveState(st);
+    renderHeader();
+    renderPlanTab();
+    renderWatchMirrors();
+    renderWatchTab();
+
+    if (pushResult) {
+      showToast('✨ Đã nâng cấp AI v' + upgrade.newVersion + ' — ' + pushResult.label, 3800);
+    } else {
+      showToast('✨ Đã nâng cấp giáo án lên AI v' + upgrade.newVersion + '!', 3000);
+    }
+    return pushResult;
+  }
+
+  async function pushDaySummaryToWatch(dayIndex) {
+    const st = Store.getState();
+    const day = st.weekPlan[dayIndex] || st.weekPlan[0];
+    const stats = Store.estimateDayStats(day);
+    const first = day.exercises[0];
+    const res = await Watch.pushToWatch({
+      title: day.shortLabel + ': ' + day.title,
+      body: formatDayWatchList(day),
+      header: 'AI v' + st.planVersion + ' • ' + day.shortLabel,
+      screenTitle: day.title,
+      line1: day.exercises.length + ' bài • ~' + stats.totalMin + ' phút',
+      line2: first ? ('1. ' + shortenExName(first.name)) : 'Sẵn sàng tập',
+      kind: 'workout'
+    });
+    renderWatchMirrors();
+    showToast('📡 ' + res.label);
+  }
+
+  // ==================== EDIT / ADD MODALS ====================
+  function openEditExerciseModal(uid) {
+    const st = Store.getState();
+    const day = st.weekPlan[st.selectedDayIndex];
+    const item = day.exercises.find((x) => x.uid === uid);
+    if (!item) return;
+    editingUid = uid;
+    $('editExModalTitle').textContent = item.name;
+    $('editSetsInput').value = item.sets;
+    $('editTargetLabel').textContent = item.type === 'time' ? 'Thời gian (giây)' : 'Số lần (reps)';
+    $('editTargetInput').value = item.target;
+    $('editRestInput').value = item.restSec;
+    $('editExTip').textContent = 'Gợi ý: ' + (item.tip || '');
+    openModal('editExerciseModal');
+  }
+
+  function saveEditedExercise() {
+    if (!editingUid) return;
+    const st = Store.getState();
+    const day = st.weekPlan[st.selectedDayIndex];
+    const item = day.exercises.find((x) => x.uid === editingUid);
+    if (item) {
+      item.sets = Math.max(1, Math.min(8, parseInt($('editSetsInput').value, 10) || item.sets));
+      item.target = Math.max(5, Math.min(180, parseInt($('editTargetInput').value, 10) || item.target));
+      item.restSec = Math.max(10, Math.min(180, parseInt($('editRestInput').value, 10) || item.restSec));
+      Store.saveState(st);
+      showToast('Đã lưu chỉnh sửa cho ' + item.name);
+    }
+    closeModal('editExerciseModal');
+    renderPlanTab();
+  }
+
+  function deleteEditedExercise() {
+    if (!editingUid) return;
+    const st = Store.getState();
+    const day = st.weekPlan[st.selectedDayIndex];
+    day.exercises = day.exercises.filter((x) => x.uid !== editingUid);
+    Store.saveState(st);
+    closeModal('editExerciseModal');
+    renderPlanTab();
+    showToast('Đã xóa bài tập khỏi ngày ' + day.shortLabel);
+  }
+
+  function renderLibraryPicker() {
+    const filterRow = $('libraryFilterRow');
+    const groups = [{ key: 'all', label: 'Tất cả' }].concat(
+      Object.keys(Store.GROUP_META).map((k) => ({ key: k, label: Store.GROUP_META[k].icon + ' ' + Store.GROUP_META[k].label }))
+    );
+    filterRow.innerHTML = groups.map((g) => (
+      '<button type="button" class="prompt-chip' + (activeLibraryFilter === g.key ? ' active-chip' : '') + '" data-grp="' + g.key + '"' +
+      (activeLibraryFilter === g.key ? ' style="border-color:#2dd4bf;color:#2dd4bf"' : '') + '>' + g.label + '</button>'
+    )).join('');
+
+    filterRow.querySelectorAll('[data-grp]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeLibraryFilter = btn.dataset.grp;
+        renderLibraryPicker();
+      });
+    });
+
+    const filtered = Store.EXERCISE_LIBRARY.filter((ex) => activeLibraryFilter === 'all' || ex.group === activeLibraryFilter);
+    const listEl = $('libraryPickerList');
+    listEl.innerHTML = filtered.map((ex) => {
+      const gm = Store.GROUP_META[ex.group];
+      return (
+        '<div class="picker-item">' +
+          '<div>' +
+            '<div class="picker-item-title">' + gm.icon + ' ' + escapeHtml(ex.name) + '</div>' +
+            '<div class="picker-item-sub">' + Store.EQUIPMENT_META[ex.equipment] + ' • ' + ex.baseSets + '×' + ex.baseRepsOrSec + (ex.type === 'time' ? 's' : ' lần') + (ex.impact === 'high' ? ' • Có bật nhảy' : '') + '</div>' +
+          '</div>' +
+          '<button type="button" class="btn btn-primary btn-xs" data-add-id="' + ex.id + '">+ Thêm</button>' +
+        '</div>'
+      );
+    }).join('');
+
+    listEl.querySelectorAll('[data-add-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const st = Store.getState();
+        const item = Store.buildItem(btn.dataset.addId);
+        if (item) {
+          st.weekPlan[st.selectedDayIndex].exercises.push(item);
+          Store.saveState(st);
+          renderPlanTab();
+          showToast('Đã thêm "' + item.name + '" vào ' + st.weekPlan[st.selectedDayIndex].shortLabel);
+        }
+        closeModal('addExerciseModal');
+      });
+    });
+  }
+
+  // ==================== WORKOUT PLAYER ====================
+  function clearPlayerTimers() {
+    clearInterval(player.timerId);
+    clearInterval(player.elapsedId);
+    player.timerId = null;
+    player.elapsedId = null;
+  }
+
+  function syncPlayerToDayIfIdle() {
+    if (player.phase === 'idle') {
+      const st = Store.getState();
+      player.dayIndex = st.selectedDayIndex;
+      player.exIndex = 0;
+      player.setIndex = 1;
+      player.elapsedSec = 0;
+    }
+  }
+
+  function getActiveDay() {
+    const st = Store.getState();
+    return st.weekPlan[player.dayIndex] || st.weekPlan[0];
+  }
+
+  function getCurrentExercise() {
+    const day = getActiveDay();
+    return day.exercises[player.exIndex] || null;
+  }
+
+  function setRingProgress(fraction) {
+    const ring = $('timerRingFg');
+    if (!ring) return;
+    const circumference = 490;
+    const clamped = Math.max(0, Math.min(1, fraction));
+    ring.style.strokeDashoffset = String(circumference * (1 - clamped));
+  }
+
+  function renderWorkoutTab() {
+    const st = Store.getState();
+    const day = getActiveDay();
+    const ex = getCurrentExercise();
+
+    $('toggleSoundBtn').classList.toggle('active', Boolean(st.profile.soundEnabled));
+    $('toggleVoiceBtn').classList.toggle('active', Boolean(st.profile.voiceEnabled));
+
+    $('workoutDayLabel').textContent = 'NGÀY ' + day.shortLabel + ' • AI v' + st.planVersion;
+    $('workoutTitle').textContent = day.title;
+    $('workoutElapsedLabel').textContent = formatClock(player.elapsedSec);
+
+    if (!ex) {
+      $('playerExName').textContent = 'Ngày này chưa có bài tập';
+      $('playerTip').textContent = 'Quay lại tab Giáo Án để thêm bài tập trước khi bắt đầu.';
+      return;
+    }
+
+    const totalSetsAll = day.exercises.reduce((sum, x) => sum + x.sets, 0) || 1;
+    let doneSets = 0;
+    for (let i = 0; i < player.exIndex; i++) doneSets += day.exercises[i].sets;
+    doneSets += (player.setIndex - 1);
+    const pct = Math.min(100, Math.round((doneSets / totalSetsAll) * 100));
+
+    $('workoutStepLabel').textContent = 'Bài ' + (player.exIndex + 1) + ' / ' + day.exercises.length;
+    $('workoutProgressFill').style.width = pct + '%';
+
+    const card = $('playerCard');
+    const isRest = player.phase === 'rest';
+    card.classList.toggle('rest-mode', isRest);
+
+    const nextEx = day.exercises[player.exIndex + 1];
+    if (isRest) {
+      $('playerPhaseBadge').textContent = 'NGHỈ NGƠI';
+      $('playerExName').textContent = 'Hít thở sâu & thả lỏng';
+      $('playerSetBadge').textContent = 'Chuẩn bị: ' + (player.setIndex < ex.sets ? ('Hiệp ' + (player.setIndex + 1) + ' — ' + ex.name) : (nextEx ? nextEx.name : 'Hoàn thành!'));
+      $('timerMainVal').textContent = String(player.remainingSec);
+      $('timerUnit').textContent = 'giây nghỉ';
+      $('playerTip').textContent = 'Uống 1 ngụm nước nhỏ, thả lỏng vai và theo dõi nhịp tim trên GOOJODOQ FB058.';
+      setRingProgress(player.remainingSec / Math.max(1, player.totalPhaseSec));
+      $('primaryActionBtn').textContent = '⏭ Vào hiệp ngay';
+      $('pauseResumeBtn').classList.remove('hidden');
+      $('pauseResumeBtn').textContent = player.paused ? '▶ Tiếp tục' : '⏸ Tạm dừng';
+    } else {
+      $('playerPhaseBadge').textContent = player.phase === 'idle' ? 'SẴN SÀNG' : 'ĐANG TẬP';
+      $('playerExName').textContent = ex.name;
+      $('playerSetBadge').textContent = 'Hiệp ' + player.setIndex + ' / ' + ex.sets;
+      if (ex.type === 'time') {
+        const displaySec = player.phase === 'work' ? player.remainingSec : ex.target;
+        $('timerMainVal').textContent = String(displaySec);
+        $('timerUnit').textContent = 'giây';
+        setRingProgress(player.phase === 'work' ? (displaySec / Math.max(1, ex.target)) : 1);
+      } else {
+        $('timerMainVal').textContent = String(ex.target);
+        $('timerUnit').textContent = 'lần';
+        setRingProgress(1);
+      }
+      $('playerTip').textContent = ex.tip || '';
+      if (player.phase === 'idle') {
+        $('primaryActionBtn').textContent = '▶ Bắt đầu';
+        $('pauseResumeBtn').classList.add('hidden');
+      } else if (ex.type === 'time') {
+        $('primaryActionBtn').textContent = '✓ Xong hiệp';
+        $('pauseResumeBtn').classList.remove('hidden');
+        $('pauseResumeBtn').textContent = player.paused ? '▶ Tiếp tục' : '⏸ Tạm dừng';
+      } else {
+        $('primaryActionBtn').textContent = '✓ Hoàn thành hiệp';
+        $('pauseResumeBtn').classList.add('hidden');
+      }
+    }
+
+    $('playerNextPreview').textContent = nextEx
+      ? ('Bài tiếp theo: ' + nextEx.name + ' (' + nextEx.sets + '×' + Store.formatTarget(nextEx) + ')')
+      : 'Đây là bài cuối cùng của buổi hôm nay!';
+
+    renderWatchMirrors();
+  }
+
+  function startElapsedClock() {
+    clearInterval(player.elapsedId);
+    player.elapsedId = setInterval(() => {
+      if (!player.paused && player.phase !== 'idle') {
+        player.elapsedSec += 1;
+        $('workoutElapsedLabel').textContent = formatClock(player.elapsedSec);
+      }
+    }, 1000);
+  }
+
+  async function pushCurrentStepToWatch() {
+    const ex = getCurrentExercise();
+    if (!ex) return;
+    const day = getActiveDay();
+    const nextEx = day.exercises[player.exIndex + 1];
+    if (player.phase === 'rest') {
+      const nextLabel = player.setIndex < ex.sets
+        ? (shortenExName(ex.name) + ' (H' + (player.setIndex + 1) + ')')
+        : (nextEx ? shortenExName(nextEx.name) : 'Hoàn thành buổi tập!');
+      await Watch.pushToWatch({
+        title: 'Nghỉ ' + player.remainingSec + 's',
+        body: 'Sắp tới: ' + nextLabel,
+        header: 'ĐANG NGHỈ',
+        screenTitle: 'Nghỉ ' + ex.restSec + ' giây',
+        line1: 'Hít thở sâu thả lỏng',
+        line2: 'Tiếp: ' + nextLabel,
+        kind: 'rest'
+      });
+    } else {
+      await Watch.pushToWatch({
+        title: 'Hiệp ' + player.setIndex + '/' + ex.sets + ' • ' + shortenExName(ex.name),
+        body: Store.formatTarget(ex) + ' | Nghỉ ' + ex.restSec + 's\n' + (ex.tip || 'Giữ form chuẩn'),
+        header: 'HIỆP ' + player.setIndex + '/' + ex.sets,
+        screenTitle: shortenExName(ex.name),
+        line1: Store.formatTarget(ex) + ' • Nghỉ ' + ex.restSec + 's',
+        line2: ex.tip ? ex.tip.slice(0, 32) : 'Giữ form chuẩn',
+        kind: 'workout'
+      });
+    }
+    $('wwPushStatus').textContent = 'Đã đẩy lúc ' + new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+
+  function startWorkPhase() {
+    clearInterval(player.timerId);
+    const ex = getCurrentExercise();
+    if (!ex) {
+      openWorkoutCompleteModal();
+      return;
+    }
+    player.phase = 'work';
+    player.paused = false;
+    if (!player.startedAt) {
+      player.startedAt = Date.now();
+      startElapsedClock();
+      if (Watch.getStatus().bleConnected && Watch.setDynamicHr) {
+        Watch.setDynamicHr(true);
+      }
+    }
+
+    playBeep(820, 140);
+    speakVi(ex.name + ', hiệp ' + player.setIndex + ', ' + (ex.type === 'time' ? ex.target + ' giây' : ex.target + ' lần'));
+    pushCurrentStepToWatch();
+
+    if (ex.type === 'time') {
+      player.totalPhaseSec = ex.target;
+      player.remainingSec = ex.target;
+      player.timerId = setInterval(() => {
+        if (player.paused) return;
+        player.remainingSec -= 1;
+        if (player.remainingSec <= 3 && player.remainingSec > 0) playBeep(540, 80);
+        if (player.remainingSec <= 0) {
+          clearInterval(player.timerId);
+          advanceAfterSet();
+          return;
+        }
+        renderWorkoutTab();
+      }, 1000);
+    }
+    renderWorkoutTab();
+  }
+
+  function startRestPhase(restSec) {
+    clearInterval(player.timerId);
+    const wsRest = Watch.getStatus();
+    let adjustedRest = restSec;
+    if (wsRest.heartRate && wsRest.heartRate > 165) {
+      adjustedRest = restSec + 15;
+      showToast('❤️ Nhịp tim cao (' + wsRest.heartRate + ' BPM) — AI tự thêm +15s nghỉ!', 3200);
+    }
+    player.phase = 'rest';
+    player.paused = false;
+    player.totalPhaseSec = adjustedRest;
+    player.remainingSec = adjustedRest;
+    playBeep(500, 160);
+    speakVi('Nghỉ ' + adjustedRest + ' giây');
+    pushCurrentStepToWatch();
+
+    player.timerId = setInterval(() => {
+      if (player.paused) return;
+      player.remainingSec -= 1;
+      if (player.remainingSec <= 3 && player.remainingSec > 0) playBeep(620, 80);
+      if (player.remainingSec <= 0) {
+        clearInterval(player.timerId);
+        moveToNextWorkStep();
+        return;
+      }
+      renderWorkoutTab();
+    }, 1000);
+    renderWorkoutTab();
+  }
+
+  function moveToNextWorkStep() {
+    const day = getActiveDay();
+    const ex = getCurrentExercise();
+    if (!ex) {
+      openWorkoutCompleteModal();
+      return;
+    }
+    if (player.setIndex < ex.sets) {
+      player.setIndex += 1;
+      startWorkPhase();
+    } else if (player.exIndex < day.exercises.length - 1) {
+      player.exIndex += 1;
+      player.setIndex = 1;
+      startWorkPhase();
+    } else {
+      openWorkoutCompleteModal();
+    }
+  }
+
+  function advanceAfterSet() {
+    const day = getActiveDay();
+    const ex = getCurrentExercise();
+    if (!ex) return;
+    const isLast = (player.exIndex >= day.exercises.length - 1) && (player.setIndex >= ex.sets);
+    if (isLast) {
+      openWorkoutCompleteModal();
+    } else {
+      startRestPhase(ex.restSec || 35);
+    }
+  }
+
+  function openWorkoutCompleteModal() {
+    clearPlayerTimers();
+    const day = getActiveDay();
+    const stats = Store.estimateDayStats(day);
+    const minDone = Math.max(1, Math.round(player.elapsedSec / 60) || stats.totalMin);
+    const kcalEst = Math.round(stats.totalKcal * Math.min(1.2, Math.max(0.4, minDone / Math.max(1, stats.totalMin))));
+    playBeep(980, 220);
+    speakVi('Chúc mừng bạn đã hoàn thành buổi tập hôm nay!');
+    $('rpeSummaryStats').innerHTML =
+      '<strong>' + escapeHtml(day.title) + '</strong><br/>' +
+      'Thời gian: <strong>' + minDone + ' phút</strong> • Ước tính: <strong>~' + kcalEst + ' kcal</strong>';
+    openModal('rpeModal');
+
+    player.phase = 'idle';
+    player.startedAt = null;
+    player.exIndex = 0;
+    player.setIndex = 1;
+    if (Watch.getStatus().bleConnected && Watch.setDynamicHr) {
+      Watch.setDynamicHr(false);
+    }
+    renderWorkoutTab();
+  }
+
+  async function submitWorkoutRpe(rpeReason) {
+    const st = Store.getState();
+    const day = st.weekPlan[player.dayIndex] || st.weekPlan[0];
+    const stats = Store.estimateDayStats(day);
+    const ws = Watch.getStatus();
+
+    Store.recordSession({
+      dayIndex: day.dayIndex,
+      dayTitle: day.title,
+      durationMin: Math.max(1, Math.round(player.elapsedSec / 60) || stats.totalMin),
+      kcal: stats.totalKcal,
+      avgHr: ws.heartRate || simulatedHr || null,
+      rpe: rpeReason
+    });
+
+    closeModal('rpeModal');
+
+    const up = AI.upgradePlanLocal(Store.getState(), { reason: rpeReason });
+    await applyPlanUpgrade(up, 'rpe');
+    switchTab('tab-plan');
+  }
+
+  // ==================== AI CHAT ====================
+  function renderChat() {
+    const st = Store.getState();
+    const hasKey = Boolean((st.profile.geminiApiKey || '').trim());
+    $('aiEngineModeLabel').textContent = hasKey
+      ? 'Đang bật Gemini 2.5 Flash • Tự động đẩy FB058'
+      : 'AI nội bộ thông minh • Tự động đẩy FB058';
+
+    const box = $('chatMessages');
+    box.innerHTML = st.chatMessages.map((m, idx) => {
+      let extra = '';
+      if (m.pendingUpgrade && Array.isArray(m.pendingUpgrade.changes) && m.pendingUpgrade.changes.length) {
+        const applied = m.applied;
+        extra =
+          '<div class="chat-change-card">' +
+            '<div class="chat-change-head">Thay đổi đề xuất (AI v' + m.pendingUpgrade.newVersion + '):</div>' +
+            '<ul>' + m.pendingUpgrade.changes.map((c) => '<li>' + escapeHtml(c) + '</li>').join('') + '</ul>' +
+            (applied
+              ? '<div class="muted-note" style="color:#4ade80;font-weight:700">✓ Đã áp dụng & đồng bộ lên GOOJODOQ FB058</div>'
+              : '<button type="button" class="btn btn-primary btn-xs" data-apply-msg="' + idx + '">Áp dụng & Đẩy lên đồng hồ</button>') +
+          '</div>';
+      }
+      return '<div class="chat-msg ' + (m.role === 'user' ? 'user' : 'assistant') + '">' + formatSimpleMarkdown(m.text) + extra + '</div>';
+    }).join('');
+
+    box.querySelectorAll('[data-apply-msg]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const idx = parseInt(btn.dataset.applyMsg, 10);
+        const cur = Store.getState();
+        const msg = cur.chatMessages[idx];
+        if (!msg || !msg.pendingUpgrade || msg.applied) return;
+        msg.applied = true;
+        Store.saveState(cur);
+        await applyPlanUpgrade(msg.pendingUpgrade, 'chat');
+        renderChat();
+      });
+    });
+
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function sendChatPrompt(text) {
+    const clean = (text || '').trim();
+    if (!clean) return;
+
+    const st = Store.getState();
+    st.chatMessages.push({
+      role: 'user',
+      timestamp: new Date().toISOString(),
+      text: clean
+    });
+    Store.saveState(st);
+    $('chatInput').value = '';
+    renderChat();
+
+    const btn = $('chatSendBtn');
+    btn.disabled = true;
+    btn.textContent = '...';
+
+    try {
+      const result = await AI.callGeminiCoach(clean, Store.getState());
+      const cur = Store.getState();
+      const autoApply = Boolean(result.upgrade && cur.profile.autoPushWatch);
+      cur.chatMessages.push({
+        role: 'assistant',
+        timestamp: new Date().toISOString(),
+        text: result.reply,
+        pendingUpgrade: result.upgrade || null,
+        applied: autoApply
+      });
+      Store.saveState(cur);
+
+      if (autoApply && result.upgrade) {
+        await applyPlanUpgrade(result.upgrade, result.usedRemote ? 'gemini' : 'chat');
+      }
+      renderChat();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Gửi';
+    }
+  }
+
+  // ==================== WATCH TAB ====================
+  function renderWatchTab() {
+    const st = Store.getState();
+    const ws = Watch.getStatus();
+
+    const isBleMode = st.profile.syncMode === 'ble';
+    $('modeParallelBtn').classList.toggle('active', !isBleMode);
+    $('modeBleBtn').classList.toggle('active', isBleMode);
+
+    const cardDot = $('watchCardDot');
+    cardDot.className = 'dot';
+    if (ws.bleConnected) {
+      cardDot.classList.add('ble');
+      $('watchCardStatus').textContent = 'Đã kết nối BLE: ' + ws.bleDeviceName;
+    } else if (isBleMode) {
+      cardDot.classList.add('warn');
+      $('watchCardStatus').textContent = 'Chế độ BLE (chưa ghép nối)';
+    } else {
+      $('watchCardStatus').textContent = ws.notifPermission === 'granted'
+        ? 'Song song Da Fit • Đã bật thông báo'
+        : 'Song song Da Fit (0% ảnh hưởng app cũ)';
+    }
+
+    $('disconnectBleBtn').classList.toggle('hidden', !ws.bleConnected);
+    $('watchBatteryFill').style.width = ws.battery + '%';
+    $('watchBatteryText').textContent = ws.batteryKnown === false ? '--%' : (ws.battery + '%');
+    $('watchHrText').textContent = ws.heartRate
+      ? (ws.heartRate + ' BPM (BLE trực tiếp)')
+      : (simulatedHr ? (simulatedHr + ' BPM (mô phỏng)') : 'Chưa đo (mở BLE)');
+
+    // Native Live Sensors UI
+    if ($('sensorConnTag')) {
+      $('sensorConnTag').textContent = ws.bleConnected ? 'Đang kết nối' : (ws.connecting ? 'Đang ghép...' : 'Chưa nối BLE');
+    }
+    if ($('sensorHrVal')) {
+      $('sensorHrVal').innerHTML = (ws.heartRate || '--') + ' <small>BPM</small>';
+    }
+    if ($('measureHrBtn')) {
+      $('measureHrBtn').textContent = ws.measuringHr ? 'Đang đo...' : 'Đo tim';
+    }
+    if ($('sensorSpo2Val')) {
+      $('sensorSpo2Val').innerHTML = (ws.spo2 || '--') + ' <small>%</small>';
+    }
+    if ($('measureSpo2Btn')) {
+      $('measureSpo2Btn').textContent = ws.measuringSpO2 ? 'Đang đo...' : 'Đo SpO₂';
+    }
+    if ($('sensorBpVal')) {
+      $('sensorBpVal').textContent = (ws.bpSys && ws.bpDia) ? (ws.bpSys + '/' + ws.bpDia) : '--/--';
+    }
+    if ($('measureBpBtn')) {
+      $('measureBpBtn').textContent = ws.measuringBp ? 'Đang đo...' : 'Đo HA';
+    }
+    if ($('sensorStepsVal')) {
+      $('sensorStepsVal').textContent = Number(ws.steps || 0).toLocaleString('vi-VN');
+    }
+    if ($('sensorStepsSub')) {
+      $('sensorStepsSub').textContent = (ws.distanceM || 0) + 'm • ' + (ws.calories || 0) + ' kcal';
+    }
+    if ($('toggleDynamicHrBtn')) {
+      $('toggleDynamicHrBtn').textContent = ws.dynamicHrActive ? '⏹ Dừng đo liên tục' : 'Đo tim liên tục';
+    }
+    if ($('autoHrSelect')) {
+      $('autoHrSelect').value = String(typeof ws.autoHrInterval === 'number' ? ws.autoHrInterval : 10);
+    }
+    if ($('forwardNotifToggle')) {
+      $('forwardNotifToggle').checked = Boolean(ws.forwardNotifications);
+    }
+    if ($('notifAccessStatus')) {
+      $('notifAccessStatus').textContent = ws.notifAccessEnabled
+        ? '✓ Đã cấp quyền đọc thông báo (Zalo / SMS / Cuộc gọi)'
+        : 'Chưa bật quyền — bấm nút xanh "Bật chuyển tiếp..." ở trên';
+    }
+
+    // BLE Scanned Device List
+    const scanEl = $('scannedDevicesList');
+    if (scanEl) {
+      const devs = ws.scannedDevices || [];
+      if (devs.length) {
+        scanEl.classList.remove('hidden');
+        scanEl.innerHTML = devs.map((d) => (
+          '<button type="button" class="scanned-item" data-connect-addr="' + escapeHtml(d.address) + '">' +
+            '<div><strong>' + escapeHtml(d.name || 'Thiết bị BLE') + '</strong><span>' + escapeHtml(d.address) + '</span></div>' +
+            '<span class="inline-tag">' + d.rssi + ' dBm</span>' +
+          '</button>'
+        )).join('');
+        scanEl.querySelectorAll('[data-connect-addr]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const res = await Watch.connectDevice(btn.dataset.connectAddr);
+            showToast(res.message);
+          });
+        });
+      } else {
+        scanEl.classList.add('hidden');
+        scanEl.innerHTML = '';
+      }
+    }
+
+    // Live Fat-Burn Zone Bar on Workout tab
+    const zoneBar = $('fatBurnZoneBar');
+    const zoneTxt = $('fatBurnZoneText');
+    if (zoneBar && zoneTxt) {
+      zoneBar.className = 'zone-bar';
+      const bpm = ws.heartRate || simulatedHr;
+      if (!bpm) {
+        zoneTxt.textContent = ws.bleConnected
+          ? 'Đang chờ cảm biến nhịp tim FB058...'
+          : 'Kết nối FB058 để tự đo nhịp tim & AI điều chỉnh giờ nghỉ!';
+      } else if (bpm > 165) {
+        zoneBar.classList.add('high');
+        zoneTxt.textContent = '♥ ' + bpm + ' BPM • QUÁ CAO — AI sẽ tự thêm +15s nghỉ!';
+      } else if (bpm >= 115) {
+        zoneBar.classList.add('fatburn');
+        zoneTxt.textContent = '♥ ' + bpm + ' BPM • VÙNG ĐỐT MỠ LÝ TƯỞNG! Giữ nhịp này nhé';
+      } else {
+        zoneTxt.textContent = '♥ ' + bpm + ' BPM • Nhịp nhẹ — tăng tốc chút để vào vùng đốt mỡ';
+      }
+    }
+
+    $('autoPushToggle').checked = Boolean(st.profile.autoPushWatch);
+    $('reminderTimeInput').value = st.profile.reminderTime || '18:00';
+    $('reminderEnabledToggle').checked = Boolean(st.profile.reminderEnabled);
+    $('geminiKeyInput').value = st.profile.geminiApiKey || '';
+
+    // Logs
+    const logs = st.syncLogs || [];
+    $('syncLogCount').textContent = logs.length + ' sự kiện';
+    $('syncLogsList').innerHTML = logs.length
+      ? logs.slice(0, 25).map((l) => (
+        '<div class="log-line ' + escapeHtml(l.level || 'info') + '">[' +
+        new Date(l.timestamp).toLocaleTimeString('vi-VN') + '] ' + escapeHtml(l.message) + '</div>'
+      )).join('')
+      : '<div class="log-line info">Chưa có sự kiện đồng bộ nào.</div>';
+
+    renderWatchMirrors();
+  }
+
+  // ==================== ENV NOTICE & REMINDER LOOP ====================
+  function checkEnvironmentNotice() {
+    if (Watch.getStatus().nativeMode) {
+      $('envNoticeBanner').classList.add('hidden');
+      return;
+    }
+    const isFile = location.protocol === 'file:';
+    const banner = $('envNoticeBanner');
+    const txt = $('envNoticeText');
+    if (isFile) {
+      txt.textContent = 'Đang mở trực tiếp từ file:// — Giao diện, AI & đồng hồ ảo chạy tốt. Để bật Bluetooth BLE và thông báo đẩy sang Da Fit trên điện thoại, hãy chạy file start-server.ps1 hoặc mở qua HTTPS.';
+      banner.classList.remove('hidden');
+    } else if (!Watch.supportsWebBluetooth()) {
+      txt.textContent = 'Trình duyệt này không hỗ trợ Web Bluetooth, nhưng chế độ Song song Da Fit (Thông báo) vẫn hoạt động tốt.';
+      banner.classList.remove('hidden');
+    }
+  }
+
+  function startReminderLoop() {
+    setInterval(() => {
+      const st = Store.getState();
+      if (!st.profile.reminderEnabled || !st.profile.reminderTime) return;
+      const now = new Date();
+      const hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+      const dayKey = now.toISOString().slice(0, 10) + '_' + hhmm;
+      if (hhmm === st.profile.reminderTime && lastReminderKey !== dayKey) {
+        lastReminderKey = dayKey;
+        const day = st.weekPlan[Store.getTodayDayIndex()];
+        Watch.pushToWatch({
+          title: 'Đến giờ tập ' + day.shortLabel + '!',
+          body: day.title + ' (' + day.exercises.length + ' bài) — Sẵn sàng đốt mỡ!',
+          header: 'NHẮC LỊCH TẬP',
+          screenTitle: 'Đến giờ tập rồi!',
+          line1: day.title,
+          line2: 'Mở app để bắt đầu',
+          kind: 'alert'
+        });
+      }
+    }, 25000);
+  }
+
+  // ==================== OTA AUTO-UPDATE & WATCH PUSH ====================
+  const APP_VER_KEY = 'goojodoq_ai_fit_app_ver';
+  const PENDING_OTA_KEY = 'goojodoq_ai_fit_pending_ota';
+
+  async function consumePendingOtaNotice() {
+    try {
+      const raw = localStorage.getItem(PENDING_OTA_KEY);
+      if (!raw) return;
+      localStorage.removeItem(PENDING_OTA_KEY);
+      const info = JSON.parse(raw);
+      const ver = info.appVersion || '';
+      if ($('appVersionLabel') && ver) $('appVersionLabel').textContent = 'v' + ver;
+      if ($('otaStatusText')) {
+        $('otaStatusText').textContent = 'Đã tự cập nhật bản v' + ver + (info.title ? ' — ' + info.title : '') + '!';
+      }
+      showToast('🚀 Đã tự cập nhật bản v' + ver + '!', 4000);
+      await Watch.pushToWatch({
+        title: 'App mới v' + ver,
+        body: (info.title ? info.title + ': ' : '') + (info.notes || 'Đã cập nhật tính năng mới'),
+        header: 'APP ĐÃ CẬP NHẬT v' + ver,
+        screenTitle: info.title || ('Phiên bản v' + ver),
+        line1: (info.notes || 'Tính năng mới sẵn sàng').slice(0, 32),
+        line2: 'Tự đồng bộ từ máy tính',
+        kind: 'upgrade'
+      });
+      renderWatchMirrors();
+    } catch (e) {
+      // Ignore storage/parse errors
+    }
+  }
+
+  async function checkAppUpdate(manual) {
+    if (Watch.getStatus().nativeMode) {
+      if ($('appVersionLabel')) $('appVersionLabel').textContent = 'v2.0.0 Native';
+      if ($('otaStatusText')) {
+        $('otaStatusText').textContent = 'Bản Native Android APK v2.0.0 — chạy nền 24/7 thay thế hoàn toàn Da Fit.';
+      }
+      if (manual) showToast('Bạn đang dùng app Android gốc v2.0.0!');
+      return;
+    }
+    if (location.protocol === 'file:') {
+      if ($('otaStatusText')) {
+        $('otaStatusText').textContent = 'Đang mở qua file:// — đưa lên HTTPS (hoặc deploy.ps1) để bật tự động cập nhật OTA.';
+      }
+      if (manual) showToast('Cần mở app qua HTTPS hoặc localhost để kiểm tra cập nhật tự động.');
+      return;
+    }
+
+    try {
+      const res = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const remote = await res.json();
+      if (!remote || !remote.appVersion) return;
+
+      if ($('appVersionLabel')) $('appVersionLabel').textContent = 'v' + remote.appVersion;
+
+      const prev = localStorage.getItem(APP_VER_KEY);
+      if (!prev) {
+        localStorage.setItem(APP_VER_KEY, remote.appVersion);
+        if ($('otaStatusText')) {
+          $('otaStatusText').textContent = 'Đang dùng bản mới nhất v' + remote.appVersion + (remote.title ? ' • ' + remote.title : '');
+        }
+        if (manual) showToast('Bạn đang dùng bản mới nhất (v' + remote.appVersion + ')!');
+        return;
+      }
+
+      if (remote.appVersion !== prev) {
+        localStorage.setItem(APP_VER_KEY, remote.appVersion);
+        localStorage.setItem(PENDING_OTA_KEY, JSON.stringify(remote));
+        if ($('otaStatusText')) {
+          $('otaStatusText').textContent = 'Phát hiện bản mới v' + remote.appVersion + ' — đang tải lại...';
+        }
+        showToast('Phát hiện bản mới v' + remote.appVersion + ' — đang tự cập nhật...', 3000);
+
+        if ('caches' in window) {
+          try {
+            const keys = await caches.keys();
+            await Promise.all(keys.map((k) => caches.delete(k)));
+          } catch (e) { /* ignore */ }
+        }
+        if ('serviceWorker' in navigator) {
+          try {
+            const reg = await navigator.serviceWorker.getRegistration();
+            if (reg) {
+              await reg.update();
+              if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+            }
+          } catch (e) { /* ignore */ }
+        }
+
+        setTimeout(() => { location.reload(); }, 600);
+      } else {
+        if ($('otaStatusText')) {
+          $('otaStatusText').textContent = 'Đang dùng bản mới nhất v' + remote.appVersion + ' • Kiểm tra lúc ' + new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+        }
+        if (manual) showToast('Bạn đang dùng bản mới nhất (v' + remote.appVersion + ')!');
+      }
+    } catch (e) {
+      if (manual) showToast('Không kiểm tra được cập nhật: ' + e.message);
+    }
+  }
+
+  function registerServiceWorker() {
+    if ('serviceWorker' in navigator && Watch.isSecureContextForWebAPIs()) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  }
+
+  // ==================== EVENT BINDING ====================
+  function bindEvents() {
+    // Nav tabs
+    document.querySelectorAll('.nav-btn').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    $('headerStatusBtn').addEventListener('click', () => switchTab('tab-watch'));
+    $('openWatchPreviewBtn').addEventListener('click', () => {
+      renderWatchMirrors();
+      openModal('watchPreviewModal');
+    });
+    $('envNoticeCloseBtn').addEventListener('click', () => $('envNoticeBanner').classList.add('hidden'));
+
+    // Modal close buttons
+    document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+      btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+    });
+    document.querySelectorAll('.modal-backdrop').forEach((bd) => {
+      bd.addEventListener('click', (e) => {
+        if (e.target === bd) bd.classList.add('hidden');
+      });
+    });
+
+    // Profile controls on Plan tab
+    $('equipmentSelect').addEventListener('change', async (e) => {
+      const up = AI.upgradePlanLocal(Store.getState(), { reason: 'goal_change', equipment: e.target.value });
+      await applyPlanUpgrade(up, 'equipment');
+    });
+    $('durationSelect').addEventListener('change', async (e) => {
+      const up = AI.upgradePlanLocal(Store.getState(), { reason: 'goal_change', durationMin: parseInt(e.target.value, 10) });
+      await applyPlanUpgrade(up, 'duration');
+    });
+    $('kneeSafeToggle').addEventListener('click', async () => {
+      const cur = Store.getState();
+      const next = !cur.profile.kneeSafe;
+      const up = AI.upgradePlanLocal(cur, { reason: 'goal_change', kneeSafe: next });
+      await applyPlanUpgrade(up, 'knee');
+    });
+
+    // Primary Plan CTAs
+    $('aiUpgradeBtn').addEventListener('click', async () => {
+      const btn = $('aiUpgradeBtn');
+      btn.disabled = true;
+      try {
+        const up = AI.upgradePlanLocal(Store.getState(), { reason: 'manual' });
+        await applyPlanUpgrade(up, 'manual');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $('startTodayBtn').addEventListener('click', () => {
+      const st = Store.getState();
+      player.dayIndex = st.selectedDayIndex;
+      player.exIndex = 0;
+      player.setIndex = 1;
+      player.phase = 'idle';
+      player.elapsedSec = 0;
+      switchTab('tab-workout');
+      startWorkPhase();
+    });
+
+    $('pushDayToWatchBtn').addEventListener('click', () => pushDaySummaryToWatch(Store.getState().selectedDayIndex));
+    $('openWatchFaceBtn').addEventListener('click', openWatchFaceModal);
+    $('watchTabFaceBtn').addEventListener('click', openWatchFaceModal);
+    $('wfContentSelect').addEventListener('change', renderWatchFaceCanvas);
+    $('wfClockPosSelect').addEventListener('change', renderWatchFaceCanvas);
+    $('wfThemeSelect').addEventListener('change', renderWatchFaceCanvas);
+    $('downloadWatchFaceBtn').addEventListener('click', downloadWatchFacePng);
+    $('shareWatchFaceBtn').addEventListener('click', shareWatchFacePng);
+    $('openAddExerciseBtn').addEventListener('click', () => {
+      renderLibraryPicker();
+      openModal('addExerciseModal');
+    });
+
+    // Edit modal
+    $('saveExBtn').addEventListener('click', saveEditedExercise);
+    $('deleteExBtn').addEventListener('click', deleteEditedExercise);
+
+    // History toggle
+    $('toggleHistoryBtn').addEventListener('click', () => {
+      historyExpanded = !historyExpanded;
+      $('upgradeHistoryList').classList.toggle('hidden', !historyExpanded);
+      $('historyChevron').style.transform = historyExpanded ? 'rotate(180deg)' : 'rotate(0deg)';
+      $('toggleHistoryBtn').setAttribute('aria-expanded', String(historyExpanded));
+    });
+
+    // Workout tab controls
+    $('toggleSoundBtn').addEventListener('click', () => {
+      const cur = Store.getState();
+      Store.updateProfile({ soundEnabled: !cur.profile.soundEnabled });
+      renderWorkoutTab();
+    });
+    $('toggleVoiceBtn').addEventListener('click', () => {
+      const cur = Store.getState();
+      Store.updateProfile({ voiceEnabled: !cur.profile.voiceEnabled });
+      renderWorkoutTab();
+    });
+    $('repushCurrentBtn').addEventListener('click', async () => {
+      await pushCurrentStepToWatch();
+      showToast('Đã đẩy lại bài tập hiện tại lên FB058!');
+    });
+    $('simHrBtn').addEventListener('click', () => {
+      const ws = Watch.getStatus();
+      if (ws.heartRate) {
+        showToast('Đang đọc nhịp tim thật từ BLE: ' + ws.heartRate + ' BPM');
+      } else {
+        simulatedHr = 118 + Math.floor(Math.random() * 28);
+        renderWatchMirrors();
+        showToast('Nhịp tim ước lượng lúc tập: ' + simulatedHr + ' BPM (kết nối BLE để đọc trực tiếp)');
+      }
+    });
+
+    $('primaryActionBtn').addEventListener('click', () => {
+      if (player.phase === 'idle') {
+        startWorkPhase();
+      } else if (player.phase === 'rest') {
+        clearInterval(player.timerId);
+        moveToNextWorkStep();
+      } else {
+        advanceAfterSet();
+      }
+    });
+
+    $('pauseResumeBtn').addEventListener('click', () => {
+      player.paused = !player.paused;
+      renderWorkoutTab();
+    });
+
+    $('prevStepBtn').addEventListener('click', () => {
+      clearInterval(player.timerId);
+      if (player.setIndex > 1) {
+        player.setIndex -= 1;
+      } else if (player.exIndex > 0) {
+        player.exIndex -= 1;
+        player.setIndex = 1;
+      }
+      startWorkPhase();
+    });
+
+    $('nextStepBtn').addEventListener('click', () => {
+      clearInterval(player.timerId);
+      const day = getActiveDay();
+      if (player.exIndex < day.exercises.length - 1) {
+        player.exIndex += 1;
+        player.setIndex = 1;
+        startWorkPhase();
+      } else {
+        openWorkoutCompleteModal();
+      }
+    });
+
+    $('finishWorkoutBtn').addEventListener('click', openWorkoutCompleteModal);
+
+    // RPE modal
+    document.querySelectorAll('[data-rpe]').forEach((btn) => {
+      btn.addEventListener('click', () => submitWorkoutRpe(btn.dataset.rpe));
+    });
+
+    // AI chat
+    document.querySelectorAll('[data-prompt]').forEach((chip) => {
+      chip.addEventListener('click', () => sendChatPrompt(chip.dataset.prompt));
+    });
+    $('chatForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      sendChatPrompt($('chatInput').value);
+    });
+
+    // Watch tab
+    $('modeParallelBtn').addEventListener('click', () => {
+      Store.updateProfile({ syncMode: 'parallel' });
+      renderHeader();
+      renderWatchTab();
+      showToast('Đã chọn Song song Da Fit — 0% ảnh hưởng app gốc!');
+    });
+    $('modeBleBtn').addEventListener('click', () => {
+      Store.updateProfile({ syncMode: 'ble' });
+      renderHeader();
+      renderWatchTab();
+      showToast('Đã chọn Bluetooth BLE trực tiếp (bấm Kết nối BLE bên dưới).');
+    });
+    $('enableNotifBtn').addEventListener('click', async () => {
+      const res = await Watch.requestNotificationPermission();
+      renderHeader();
+      renderWatchTab();
+      showToast(res.message, 3800);
+    });
+    $('testPushBtn').addEventListener('click', () => pushDaySummaryToWatch(Store.getState().selectedDayIndex));
+    $('modalPushTestBtn').addEventListener('click', () => pushDaySummaryToWatch(Store.getState().selectedDayIndex));
+    $('connectBleBtn').addEventListener('click', async () => {
+      const res = await Watch.connectBLE(false);
+      renderHeader();
+      renderWatchTab();
+      showToast(res.message, 3800);
+    });
+    $('connectBleAllBtn').addEventListener('click', async () => {
+      const res = await Watch.connectBLE(true);
+      renderHeader();
+      renderWatchTab();
+      showToast(res.message, 3800);
+    });
+    $('disconnectBleBtn').addEventListener('click', () => {
+      Watch.disconnectBLE();
+      renderHeader();
+      renderWatchTab();
+      showToast('Đã ngắt kết nối BLE.');
+    });
+    $('findWatchBtn').addEventListener('click', async () => {
+      const res = await Watch.findWatch();
+      renderWatchMirrors();
+      showToast(res.message || res.label);
+    });
+    $('syncTimeBtn').addEventListener('click', async () => {
+      const res = await Watch.syncTime();
+      renderWatchMirrors();
+      showToast(res.message);
+    });
+
+    $('autoPushToggle').addEventListener('change', (e) => {
+      Store.updateProfile({ autoPushWatch: e.target.checked });
+      renderPlanTab();
+      showToast(e.target.checked ? 'Đã bật tự đẩy lên đồng hồ khi AI nâng cấp!' : 'Đã tắt tự đẩy đồng hồ.');
+    });
+    $('reminderTimeInput').addEventListener('change', (e) => {
+      Store.updateProfile({ reminderTime: e.target.value });
+      showToast('Đã lưu giờ nhắc tập: ' + e.target.value);
+    });
+    $('reminderEnabledToggle').addEventListener('change', (e) => {
+      Store.updateProfile({ reminderEnabled: e.target.checked });
+      showToast(e.target.checked ? 'Đã bật nhắc lịch tập hàng ngày!' : 'Đã tắt nhắc lịch tập.');
+    });
+    $('saveGeminiKeyBtn').addEventListener('click', () => {
+      Store.updateProfile({ geminiApiKey: $('geminiKeyInput').value.trim() });
+      renderChat();
+      showToast($('geminiKeyInput').value.trim() ? 'Đã lưu Gemini API Key!' : 'Đã xóa key, quay về AI nội bộ.');
+    });
+    $('resetAllBtn').addEventListener('click', () => {
+      Store.resetPlan();
+      renderHeader();
+      renderPlanTab();
+      renderChat();
+      renderWatchTab();
+      showToast('Đã khôi phục giáo án mặc định AI v1!');
+    });
+
+    $('checkUpdateBtn').addEventListener('click', () => checkAppUpdate(true));
+
+    // Native Live Sensor controls
+    $('measureHrBtn').addEventListener('click', () => {
+      const ws = Watch.getStatus();
+      if (ws.measuringHr) {
+        Watch.stopHeartRate();
+        showToast('Đã dừng đo nhịp tim.');
+      } else {
+        const res = Watch.startHeartRate();
+        showToast(res.message, 3500);
+      }
+    });
+    $('measureSpo2Btn').addEventListener('click', () => {
+      const ws = Watch.getStatus();
+      if (ws.measuringSpO2) {
+        Watch.stopSpO2();
+        showToast('Đã dừng đo SpO₂.');
+      } else {
+        const res = Watch.startSpO2();
+        showToast(res.message, 3500);
+      }
+    });
+    $('measureBpBtn').addEventListener('click', () => {
+      const res = Watch.startBloodPressure();
+      showToast(res.message, 3500);
+    });
+    $('readStepsBtn').addEventListener('click', () => {
+      Watch.readSteps();
+      showToast('Đang đọc số bước chân & % pin từ FB058...');
+    });
+    $('toggleDynamicHrBtn').addEventListener('click', () => {
+      const next = !Watch.getStatus().dynamicHrActive;
+      Watch.setDynamicHr(next);
+      showToast(next ? 'Đã bật đo nhịp tim liên tục khi tập!' : 'Đã tắt đo nhịp tim liên tục.');
+    });
+    $('autoHrSelect').addEventListener('change', (e) => {
+      const min = parseInt(e.target.value, 10) || 0;
+      Watch.setAutoHrInterval(min);
+      showToast(min === 0 ? 'Đã tắt tự động đo nhịp tim.' : ('Đã cài đồng hồ tự đo nhịp tim mỗi ' + min + ' phút!'));
+    });
+    $('forwardNotifToggle').addEventListener('change', (e) => {
+      Watch.setForwardNotifications(e.target.checked);
+      showToast(e.target.checked ? 'Đã bật chuyển tiếp Zalo / SMS / Cuộc gọi!' : 'Đã tạm tắt chuyển tiếp thông báo.');
+    });
+
+    $('toggleLogsBtn').addEventListener('click', () => {
+      logsExpanded = !logsExpanded;
+      $('syncLogsList').classList.toggle('hidden', !logsExpanded);
+      $('logsChevron').style.transform = logsExpanded ? 'rotate(180deg)' : 'rotate(0deg)';
+      $('toggleLogsBtn').setAttribute('aria-expanded', String(logsExpanded));
+    });
+
+    // Live WatchSync subscriptions
+    Watch.onStatus(() => {
+      renderHeader();
+      renderWatchMirrors();
+      renderWatchTab();
+    });
+    Watch.onLog(() => {
+      if (logsExpanded) renderWatchTab();
+      else {
+        const st = Store.getState();
+        $('syncLogCount').textContent = (st.syncLogs || []).length + ' sự kiện';
+      }
+    });
+  }
+
+  // ==================== INIT ====================
+  document.addEventListener('DOMContentLoaded', () => {
+    bindEvents();
+    checkEnvironmentNotice();
+    registerServiceWorker();
+    renderHeader();
+    renderPlanTab();
+    renderWorkoutTab();
+    renderChat();
+    renderWatchTab();
+    startReminderLoop();
+
+    // Update watch preview clocks every 30s
+    setInterval(renderWatchMirrors, 30000);
+
+    // Daily auto-push on a new calendar day (no manual taps needed!)
+    const LAST_DAY_PUSH_KEY = 'goojodoq_ai_fit_last_day_push';
+    function autoPushTodayIfNewDay() {
+      const st = Store.getState();
+      if (!st.profile.autoPushWatch) return;
+      const ws = Watch.getStatus();
+      if (ws.notifPermission !== 'granted' && !ws.bleConnected) return;
+      const now = new Date();
+      const todayKey = now.getFullYear() + '-' + (now.getMonth() + 1) + '-' + now.getDate();
+      if (localStorage.getItem(LAST_DAY_PUSH_KEY) === todayKey) return;
+      localStorage.setItem(LAST_DAY_PUSH_KEY, todayKey);
+      const day = st.weekPlan[Store.getTodayDayIndex()];
+      if (!day) return;
+      Watch.pushToWatch({
+        title: 'Hôm nay ' + day.shortLabel + ': ' + day.title,
+        body: formatDayWatchList(day),
+        header: 'LỊCH TẬP ' + day.shortLabel,
+        screenTitle: day.title,
+        line1: day.exercises.length + ' bài • Tự gửi ngày mới',
+        line2: day.exercises[0] ? ('1. ' + shortenExName(day.exercises[0].name)) : 'Sẵn sàng tập',
+        kind: 'workout'
+      });
+    }
+
+    // OTA Auto-Update: notify watch after reload, check now, on tab focus, and every 45s
+    consumePendingOtaNotice();
+    checkAppUpdate(false);
+    autoPushTodayIfNewDay();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        checkAppUpdate(false);
+        autoPushTodayIfNewDay();
+      }
+    });
+    setInterval(() => checkAppUpdate(false), 45000);
+  });
+})();

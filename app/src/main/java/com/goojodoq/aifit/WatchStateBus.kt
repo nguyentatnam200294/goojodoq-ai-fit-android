@@ -1,0 +1,138 @@
+package com.goojodoq.aifit
+
+import android.os.Handler
+import android.os.Looper
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Thread-safe singleton holding live GOOJODOQ FB058 telemetry and pushing snapshots to WebView.
+ */
+object WatchStateBus {
+
+    data class ScannedDevice(val name: String, val address: String, val rssi: Int)
+    data class LogItem(val level: String, val message: String, val time: String)
+
+    interface Listener {
+        fun onStateChanged(json: String)
+        fun onLog(level: String, message: String, time: String)
+    }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val lock = Any()
+    private var listener: Listener? = null
+
+    var connected: Boolean = false
+    var connecting: Boolean = false
+    var scanning: Boolean = false
+    var deviceName: String = "GOOJODOQ FB058"
+    var deviceAddress: String = "AF:57:10:EA:15:F3"
+    var mtu: Int = 23
+    var hasMoyoungService: Boolean = false
+    var battery: Int = -1
+    var steps: Int = 0
+    var distanceM: Int = 0
+    var calories: Int = 0
+    var heartRate: Int = 0
+    var dynamicHrActive: Boolean = false
+    var measuringHr: Boolean = false
+    var spo2: Int = 0
+    var measuringSpO2: Boolean = false
+    var bpSys: Int = 0
+    var bpDia: Int = 0
+    var measuringBp: Boolean = false
+    var autoHrInterval: Int = 10
+    var forwardNotifications: Boolean = true
+    var notifAccessEnabled: Boolean = false
+
+    private val scannedMap = LinkedHashMap<String, ScannedDevice>()
+    private val logs = ArrayDeque<LogItem>()
+    private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+
+    fun setListener(l: Listener?) {
+        listener = l
+    }
+
+    fun clearScanned() {
+        synchronized(lock) { scannedMap.clear() }
+        emitState()
+    }
+
+    fun upsertScanned(name: String, address: String, rssi: Int) {
+        synchronized(lock) {
+            val existing = scannedMap[address]
+            val bestName = if (name.isNotBlank()) name else (existing?.name ?: "Thiết bị BLE")
+            scannedMap[address] = ScannedDevice(bestName, address, rssi)
+        }
+        emitState()
+    }
+
+    fun addLog(level: String, message: String) {
+        val now = timeFmt.format(Date())
+        synchronized(lock) {
+            logs.addFirst(LogItem(level, message, now))
+            while (logs.size > 60) logs.removeLast()
+        }
+        val l = listener ?: return
+        mainHandler.post { l.onLog(level, message, now) }
+    }
+
+    fun toJsonString(): String {
+        return synchronized(lock) {
+            val root = JSONObject()
+            root.put("connected", connected)
+            root.put("connecting", connecting)
+            root.put("scanning", scanning)
+            root.put("deviceName", deviceName)
+            root.put("deviceAddress", deviceAddress)
+            root.put("mtu", mtu)
+            root.put("hasMoyoungService", hasMoyoungService)
+            root.put("battery", battery)
+            root.put("steps", steps)
+            root.put("distanceM", distanceM)
+            root.put("calories", calories)
+            root.put("heartRate", heartRate)
+            root.put("dynamicHrActive", dynamicHrActive)
+            root.put("measuringHr", measuringHr)
+            root.put("spo2", spo2)
+            root.put("measuringSpO2", measuringSpO2)
+            root.put("bpSys", bpSys)
+            root.put("bpDia", bpDia)
+            root.put("measuringBp", measuringBp)
+            root.put("autoHrInterval", autoHrInterval)
+            root.put("forwardNotifications", forwardNotifications)
+            root.put("notifAccessEnabled", notifAccessEnabled)
+
+            val devArr = JSONArray()
+            scannedMap.values.sortedByDescending { it.rssi }.take(20).forEach { d ->
+                devArr.put(JSONObject().apply {
+                    put("name", d.name)
+                    put("address", d.address)
+                    put("rssi", d.rssi)
+                })
+            }
+            root.put("scannedDevices", devArr)
+
+            val logArr = JSONArray()
+            logs.take(30).forEach { item ->
+                logArr.put(JSONObject().apply {
+                    put("level", item.level)
+                    put("message", item.message)
+                    put("time", item.time)
+                })
+            }
+            root.put("logs", logArr)
+
+            root.toString()
+        }
+    }
+
+    fun emitState() {
+        val l = listener ?: return
+        val json = toJsonString()
+        mainHandler.post { l.onStateChanged(json) }
+    }
+}

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f1d28"/>
+      <stop offset="100%" stop-color="#091017"/>
+    </linearGradient>
+    <linearGradient id="teal" x1="56" y1="40" x2="200" y2="216" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2dd4bf"/>
+      <stop offset="100%" stop-color="#0ea5e9"/>
+    </linearGradient>
+    <linearGradient id="spark" x1="150" y1="62" x2="196" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="100%" stop-color="#84cc16"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#bg)"/>
+  <!-- Watch straps -->
+  <rect x="92" y="22" width="72" height="36" rx="14" fill="#1e2d3b"/>
+  <rect x="92" y="198" width="72" height="36" rx="14" fill="#1e2d3b"/>
+  <!-- Side crown -->
+  <rect x="190" y="112" width="12" height="32" rx="6" fill="#2dd4bf"/>
+  <!-- Watch body -->
+  <rect x="64" y="48" width="128" height="160" rx="34" fill="#131c26" stroke="url(#teal)" stroke-width="8"/>
+  <!-- Watch screen -->
+  <rect x="76" y="60" width="104" height="136" rx="24" fill="#080e14"/>
+  <!-- Heartbeat / fitness pulse -->
+  <path d="M88 134H106L117 104L130 156L142 120L151 134H168" stroke="url(#teal)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Time dots -->
+  <rect x="94" y="78" width="44" height="10" rx="5" fill="#e2e8f0" opacity="0.9"/>
+  <rect x="94" y="168" width="68" height="8" rx="4" fill="#2dd4bf" opacity="0.7"/>
+  <!-- AI sparkle -->
+  <path d="M168 68L172 80L184 84L172 88L168 100L164 88L152 84L164 80L168 68Z" fill="url(#spark)"/>
+</svg>

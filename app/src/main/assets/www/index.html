@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>GOOJODOQ AI Fit — Nâng cấp cho FB058</title>
+  <link rel="manifest" href="./manifest.json" crossorigin="use-credentials" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="brand-group">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="6" y="4" width="12" height="16" rx="4" />
+            <path d="M9 2h6M9 22h6" stroke-linecap="round" />
+            <path d="M8.5 12h2l1.2-2.8 1.5 5.4 1.1-2.6h1.7" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">GOOJODOQ <span>FB058</span></div>
+          <button id="headerStatusBtn" class="status-pill" type="button" title="Xem cài đặt đồng hồ">
+            <span class="dot" id="headerStatusDot"></span>
+            <span id="headerStatusText">Song song Da Fit</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span id="planVersionBadge" class="version-badge">AI v1</span>
+        <button id="openWatchPreviewBtn" class="icon-btn" type="button" title="Xem màn hình đồng hồ FB058">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="6" y="5" width="12" height="14" rx="3" />
+            <path d="M9 2h6M9 22h6M10 10h4M10 14h2" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Primary Navigation (top sticky bar so bottom-right badges never overlap tabs) -->
+    <nav class="bottom-nav" aria-label="Điều hướng chính">
+      <button class="nav-btn active" type="button" data-tab="tab-plan">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="4" y="4" width="16" height="16" rx="3" />
+          <path d="M8 9h8M8 13h8M8 17h5" stroke-linecap="round" />
+        </svg>
+        <span>Giáo Án</span>
+      </button>
+      <button class="nav-btn" type="button" data-tab="tab-workout">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" stroke-linejoin="round" />
+        </svg>
+        <span>Tập Ngay</span>
+      </button>
+      <button class="nav-btn" type="button" data-tab="tab-ai">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3z" stroke-linejoin="round" />
+        </svg>
+        <span>Trợ Lý AI</span>
+      </button>
+      <button class="nav-btn" type="button" data-tab="tab-watch">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="6" y="5" width="12" height="14" rx="3.5" />
+          <path d="M9 2h6M9 22h6" stroke-linecap="round" />
+          <circle cx="12" cy="12" r="2.2" />
+        </svg>
+        <span>Đồng Hồ</span>
+      </button>
+    </nav>
+
+    <!-- File:// or Info Notice Banner -->
+    <div id="envNoticeBanner" class="env-banner hidden" role="status">
+      <span id="envNoticeText"></span>
+      <button id="envNoticeCloseBtn" type="button" aria-label="Đóng thông báo">×</button>
+    </div>
+
+    <!-- Main Content -->
+    <main class="app-main">
+      <!-- ==================== TAB 1: GIÁO ÁN ==================== -->
+      <section id="tab-plan" class="tab-panel active" aria-label="Giáo án cá nhân">
+        <div class="hero-card">
+          <div class="hero-top">
+            <div>
+              <div class="hero-kicker">LỘ TRÌNH RIÊNG • TẠI NHÀ</div>
+              <h1 class="hero-title">Giảm mỡ & Tăng cơ</h1>
+            </div>
+            <div class="level-chip">
+              <span>CẤP</span>
+              <strong id="profileLevelVal">2</strong>
+            </div>
+          </div>
+
+          <div class="hero-meta-row">
+            <label class="mini-select-wrap">
+              <span>Dụng cụ</span>
+              <select id="equipmentSelect">
+                <option value="none">Không dụng cụ</option>
+                <option value="dumbbell">Tạ tay</option>
+                <option value="band">Dây kháng lực</option>
+              </select>
+            </label>
+            <label class="mini-select-wrap">
+              <span>Thời lượng</span>
+              <select id="durationSelect">
+                <option value="15">15 phút/buổi</option>
+                <option value="20">20 phút/buổi</option>
+                <option value="25" selected>25 phút/buổi</option>
+                <option value="30">30 phút/buổi</option>
+                <option value="40">40 phút/buổi</option>
+              </select>
+            </label>
+            <button id="kneeSafeToggle" class="toggle-chip" type="button">
+              <span>Êm gối</span>
+              <strong id="kneeSafeState">Tắt</strong>
+            </button>
+          </div>
+
+          <div class="hero-stats-grid">
+            <div class="mini-stat">
+              <strong id="statStreak">0</strong>
+              <span>Ngày liên tiếp</span>
+            </div>
+            <div class="mini-stat">
+              <strong id="statSessions">0</strong>
+              <span>Buổi đã tập</span>
+            </div>
+            <div class="mini-stat">
+              <strong id="statTodayKcal">~0</strong>
+              <span>Kcal hôm nay</span>
+            </div>
+          </div>
+
+          <div class="hero-cta-row">
+            <button id="aiUpgradeBtn" class="btn btn-ai" type="button">
+              <span>✨ AI Nâng Cấp & Đẩy Lên Đồng Hồ</span>
+            </button>
+            <button id="startTodayBtn" class="btn btn-primary" type="button">
+              <span>▶ Bắt đầu tập</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 7-day strip -->
+        <div class="section-head">
+          <h2>Lịch tập 7 ngày <span class="muted-tag">Thay 120+ bài cũ</span></h2>
+          <span id="autoPushBadge" class="inline-tag">Tự đẩy FB058: Bật</span>
+        </div>
+        <div id="dayStrip" class="day-strip" role="tablist" aria-label="Chọn ngày tập"></div>
+
+        <!-- Selected day header -->
+        <div class="day-summary-card">
+          <div>
+            <div class="day-summary-kicker" id="selectedDayKicker">Hôm nay</div>
+            <h3 id="selectedDayTitle">Thân trên & Bụng</h3>
+            <p class="day-summary-meta" id="selectedDayMeta">5 bài • ~22 phút • ~150 kcal</p>
+          </div>
+          <div class="day-summary-actions">
+            <button id="pushDayToWatchBtn" class="btn btn-ghost btn-sm" type="button">📡 Đẩy lên FB058</button>
+            <button id="openWatchFaceBtn" class="btn btn-ai btn-sm" type="button">🖼 Mặt đồng hồ</button>
+            <button id="openAddExerciseBtn" class="btn btn-outline btn-sm" type="button">+ Thêm bài</button>
+          </div>
+        </div>
+
+        <!-- Exercise list -->
+        <div id="exerciseList" class="exercise-list"></div>
+
+        <!-- Upgrade history -->
+        <div class="card history-card">
+          <button id="toggleHistoryBtn" class="collapse-head" type="button" aria-expanded="false">
+            <div>
+              <h3>Lịch sử AI nâng cấp & đồng bộ</h3>
+              <p id="historyCountLabel">1 phiên bản đã lưu</p>
+            </div>
+            <span class="chevron" id="historyChevron">▾</span>
+          </button>
+          <div id="upgradeHistoryList" class="history-list hidden"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: TẬP NGAY ==================== -->
+      <section id="tab-workout" class="tab-panel" aria-label="Phiên tập trực tiếp">
+        <div class="workout-topbar">
+          <div>
+            <div class="hero-kicker" id="workoutDayLabel">BUỔI TẬP HÔM NAY</div>
+            <h2 id="workoutTitle" class="workout-title">Thân trên & Bụng</h2>
+          </div>
+          <div class="audio-toggles">
+            <button id="toggleSoundBtn" class="chip-icon-btn active" type="button" title="Bật/tắt tiếng bíp">🔊</button>
+            <button id="toggleVoiceBtn" class="chip-icon-btn active" type="button" title="Bật/tắt giọng đọc tiếng Việt">🗣</button>
+          </div>
+        </div>
+
+        <!-- Mini FB058 Watch Screen Mirror -->
+        <div class="workout-watch-bar">
+          <div class="mini-watch-bezel" id="workoutWatchPreview">
+            <div class="mini-watch-screen">
+              <div class="mw-top">
+                <span id="mwBadge">DA FIT</span>
+                <span id="mwClock">17:34</span>
+              </div>
+              <div class="mw-main">
+                <div class="mw-title" id="mwTitle">Sẵn sàng tập</div>
+                <div class="mw-sub" id="mwSub">Bấm Bắt đầu để đẩy bài</div>
+              </div>
+              <div class="mw-hr">♥ <span id="mwHr">--</span> BPM</div>
+            </div>
+          </div>
+          <div class="workout-watch-info">
+            <div class="ww-label">Đang hiển thị trên đồng hồ</div>
+            <div class="ww-status" id="wwPushStatus">Mỗi khi chuyển hiệp, app sẽ đẩy & rung FB058.</div>
+            <div class="ww-actions">
+              <button id="repushCurrentBtn" class="btn btn-outline btn-xs" type="button">Đẩy lại lên đồng hồ</button>
+              <button id="simHrBtn" class="btn btn-ghost btn-xs" type="button">Đo nhịp tim</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Progress bar -->
+        <div class="progress-wrap">
+          <div class="progress-meta">
+            <span id="workoutStepLabel">Bài 1 / 5</span>
+            <span id="workoutElapsedLabel">00:00</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="workoutProgressFill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Live Fat-Burn Zone Bar (uses real FB058 HR) -->
+        <div id="fatBurnZoneBar" class="zone-bar">
+          <span class="zone-dot"></span>
+          <span id="fatBurnZoneText">Nhịp tim đốt mỡ: Kết nối FB058 để tự đo khi tập</span>
+        </div>
+
+        <!-- Main Player Card -->
+        <div class="player-card" id="playerCard">
+          <div class="player-phase-badge" id="playerPhaseBadge">BÀI TẬP</div>
+          <h3 class="player-ex-name" id="playerExName">Hít đất cơ bản</h3>
+          <div class="player-set-badge" id="playerSetBadge">Hiệp 1 / 3</div>
+
+          <div class="timer-ring-wrap">
+            <svg class="timer-ring" viewBox="0 0 180 180">
+              <circle class="ring-bg" cx="90" cy="90" r="78" />
+              <circle class="ring-fg" id="timerRingFg" cx="90" cy="90" r="78" />
+            </svg>
+            <div class="timer-center">
+              <div class="timer-main-val" id="timerMainVal">10</div>
+              <div class="timer-unit" id="timerUnit">lần</div>
+            </div>
+          </div>
+
+          <p class="player-tip" id="playerTip">Hạ chậm 2 giây, đẩy mạnh lên, giữ thân thẳng.</p>
+
+          <div class="player-next-preview" id="playerNextPreview">Tiếp theo: Nhún tay sau trên ghế</div>
+
+          <div class="player-controls">
+            <button id="prevStepBtn" class="btn btn-ghost" type="button">⏮ Trước</button>
+            <button id="primaryActionBtn" class="btn btn-primary btn-lg" type="button">▶ Bắt đầu</button>
+            <button id="nextStepBtn" class="btn btn-ghost" type="button">Bỏ qua ⏭</button>
+          </div>
+          <div class="player-sub-controls">
+            <button id="pauseResumeBtn" class="btn btn-outline btn-sm hidden" type="button">⏸ Tạm dừng</button>
+            <button id="finishWorkoutBtn" class="btn btn-outline btn-sm" type="button">✓ Kết thúc buổi tập</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: TRỢ LÝ AI ==================== -->
+      <section id="tab-ai" class="tab-panel" aria-label="Trợ lý AI">
+        <div class="ai-header-card">
+          <div class="ai-avatar">✨</div>
+          <div>
+            <h2>HLV AI GOOJODOQ</h2>
+            <p id="aiEngineModeLabel">AI nội bộ thông minh • Tự động đẩy FB058</p>
+          </div>
+        </div>
+
+        <div class="chip-scroll">
+          <button class="prompt-chip" type="button" data-prompt="Nâng độ khó +1 cấp để đốt mỡ mạnh hơn">⚡ Nâng độ khó +1</button>
+          <button class="prompt-chip" type="button" data-prompt="Tôi hơi đau gối, đổi toàn bộ bài không nhảy">🦵 Êm gối</button>
+          <button class="prompt-chip" type="button" data-prompt="Rút gọn buổi tập còn 15 phút">⏱ Còn 15 phút</button>
+          <button class="prompt-chip" type="button" data-prompt="Tăng thêm bài bụng và ngực">🔥 Bụng & ngực</button>
+          <button class="prompt-chip" type="button" data-prompt="Chuyển giáo án sang tập có tạ tay">🏋️ Thêm tạ tay</button>
+          <button class="prompt-chip" type="button" data-prompt="Hôm nay hơi mệt, hạ nhẹ bài tập">😴 Hạ nhẹ</button>
+        </div>
+
+        <div id="chatMessages" class="chat-box"></div>
+
+        <form id="chatForm" class="chat-input-bar">
+          <input id="chatInput" type="text" placeholder="Nhắn AI sắp xếp bài tập (vd: tập 20 phút, bỏ nhảy...)" autocomplete="off" />
+          <button id="chatSendBtn" class="btn btn-ai btn-send" type="submit">Gửi</button>
+        </form>
+      </section>
+
+      <!-- ==================== TAB 4: ĐỒNG HỒ ==================== -->
+      <section id="tab-watch" class="tab-panel" aria-label="Quản lý đồng hồ GOOJODOQ FB058">
+        <!-- Upgraded Watch Card -->
+        <div class="watch-hero-card">
+          <div class="watch-hero-left">
+            <div class="watch-model">GOOJODOQ FB058</div>
+            <div class="watch-mac">AF:57:10:EA:15:F3</div>
+            <div class="watch-status-line">
+              <span class="dot" id="watchCardDot"></span>
+              <span id="watchCardStatus">Chế độ Song song Da Fit</span>
+            </div>
+            <div class="battery-row">
+              <div class="battery-bar">
+                <div class="battery-fill" id="watchBatteryFill" style="width: 88%"></div>
+              </div>
+              <span id="watchBatteryText">88%</span>
+            </div>
+            <div class="watch-hr-line">
+              Nhịp tim: <strong id="watchHrText">Chưa đo (mở BLE)</strong>
+            </div>
+          </div>
+
+          <div class="fb058-hardware">
+            <div class="strap strap-top"></div>
+            <div class="watch-body">
+              <div class="watch-crown"></div>
+              <div class="watch-screen-240" id="mainWatchScreen">
+                <div class="ws-bar">
+                  <span id="wsBadge">FB058 SYNC</span>
+                  <span id="wsTime">17:34</span>
+                </div>
+                <div class="ws-header" id="wsHeader">AI v1 • SẴN SÀNG</div>
+                <div class="ws-title" id="wsTitle">Giảm mỡ – Tăng cơ</div>
+                <div class="ws-line" id="wsLine1">Tập tại nhà • Cấp 2</div>
+                <div class="ws-line muted" id="wsLine2">Bấm Bắt đầu để tập</div>
+                <div class="ws-footer">
+                  <span>240×296</span>
+                  <span class="ws-dot"></span>
+                </div>
+              </div>
+            </div>
+            <div class="strap strap-bottom"></div>
+          </div>
+        </div>
+
+        <!-- Live Sensors Card (Native BLE MoYoung V2) -->
+        <div class="card">
+          <div class="section-head" style="margin:0 0 10px;">
+            <h3 class="card-title" style="margin:0;">Cảm biến sức khỏe trực tiếp</h3>
+            <span class="inline-tag" id="sensorConnTag">Sẵn sàng</span>
+          </div>
+          <div class="sensor-grid">
+            <div class="sensor-tile hr">
+              <div class="sensor-label">♥ Nhịp tim</div>
+              <div class="sensor-val" id="sensorHrVal">-- <small>BPM</small></div>
+              <button id="measureHrBtn" class="btn btn-outline btn-xs" type="button">Đo tim</button>
+            </div>
+            <div class="sensor-tile spo2">
+              <div class="sensor-label">O₂ SpO₂</div>
+              <div class="sensor-val" id="sensorSpo2Val">-- <small>%</small></div>
+              <button id="measureSpo2Btn" class="btn btn-outline btn-xs" type="button">Đo SpO₂</button>
+            </div>
+            <div class="sensor-tile bp">
+              <div class="sensor-label">🩺 Huyết áp</div>
+              <div class="sensor-val" id="sensorBpVal">--/--</div>
+              <button id="measureBpBtn" class="btn btn-outline btn-xs" type="button">Đo HA</button>
+            </div>
+            <div class="sensor-tile steps">
+              <div class="sensor-label">👟 Bước chân</div>
+              <div class="sensor-val" id="sensorStepsVal">0</div>
+              <div class="sensor-sub" id="sensorStepsSub">0m • 0 kcal</div>
+            </div>
+          </div>
+          <div class="sensor-controls-row">
+            <button id="readStepsBtn" class="btn btn-ghost btn-xs" type="button">↻ Đọc bước & Pin</button>
+            <button id="toggleDynamicHrBtn" class="btn btn-ai btn-xs" type="button">Đo tim liên tục</button>
+            <select id="autoHrSelect" class="time-input" title="Tự đo nhịp tim định kỳ">
+              <option value="0">Tự đo: Tắt</option>
+              <option value="5">Tự đo: 5 phút</option>
+              <option value="10" selected>Tự đo: 10 phút</option>
+              <option value="20">Tự đo: 20 phút</option>
+              <option value="30">Tự đo: 30 phút</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Sync mode switcher -->
+        <div class="card">
+          <h3 class="card-title">Quản lý kết nối FB058 (Thay thế Da Fit)</h3>
+          <p class="card-desc">Bản Android APK chạy nền 24/7, tự giữ Bluetooth và chuyển tiếp Zalo / Messenger / SMS / cuộc gọi trực tiếp lên đồng hồ.</p>
+          <div class="mode-grid">
+            <button id="modeParallelBtn" class="mode-card" type="button">
+              <strong>🤝 Thông báo dự phòng</strong>
+              <span>Khi chưa ghép nối BLE</span>
+            </button>
+            <button id="modeBleBtn" class="mode-card active" type="button">
+              <strong>📡 BLE Native 24/7</strong>
+              <span>Thay thế Da Fit • 0xFEEA</span>
+            </button>
+          </div>
+
+          <div class="watch-actions-grid">
+            <button id="connectBleBtn" class="btn btn-primary btn-sm" type="button">📶 Kết nối FB058</button>
+            <button id="connectBleAllBtn" class="btn btn-outline btn-sm" type="button">🔍 Quét mọi BLE</button>
+            <button id="enableNotifBtn" class="btn btn-ai btn-sm" type="button" style="grid-column: 1 / -1;">🔔 Bật chuyển tiếp Zalo / SMS / Cuộc gọi (Thay Da Fit)</button>
+            <button id="testPushBtn" class="btn btn-ghost btn-sm" type="button">✨ Gửi thử thông báo</button>
+            <button id="findWatchBtn" class="btn btn-ghost btn-sm" type="button">📳 Tìm đồng hồ</button>
+            <button id="syncTimeBtn" class="btn btn-ghost btn-sm" type="button">🕒 Đồng bộ giờ</button>
+            <button id="watchTabFaceBtn" class="btn btn-ghost btn-sm" type="button">🖼 Ảnh lịch tuần</button>
+          </div>
+          <button id="disconnectBleBtn" class="btn btn-danger btn-sm hidden" style="width:100%; margin-top:8px;" type="button">Ngắt kết nối BLE</button>
+          <div id="scannedDevicesList" class="scanned-list hidden"></div>
+          <div class="setting-row" style="margin-top:10px;">
+            <div>
+              <div class="setting-name">Chuyển tiếp thông báo điện thoại</div>
+              <div class="setting-sub" id="notifAccessStatus">Đang tắt quyền đọc thông báo Android</div>
+            </div>
+            <label class="switch">
+              <input id="forwardNotifToggle" type="checkbox" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Smart Settings -->
+        <div class="card">
+          <h3 class="card-title">Cài đặt thông minh</h3>
+          <div class="setting-row">
+            <div>
+              <div class="setting-name">Tự đẩy lên đồng hồ khi AI nâng cấp</div>
+              <div class="setting-sub">Gửi tóm tắt giáo án mới & rung FB058 ngay lập tức</div>
+            </div>
+            <label class="switch">
+              <input id="autoPushToggle" type="checkbox" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-name">Nhắc lịch tập hàng ngày</div>
+              <div class="setting-sub">Đẩy nhắc nhở buổi tập lên đồng hồ khi đến giờ</div>
+            </div>
+            <div class="inline-controls">
+              <input id="reminderTimeInput" type="time" value="18:00" class="time-input" />
+              <label class="switch">
+                <input id="reminderEnabledToggle" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="setting-col">
+            <div class="setting-name">Gemini API Key (Tùy chọn)</div>
+            <div class="setting-sub">Để trống vẫn dùng tốt bộ AI tích hợp sẵn. Nếu có key, trò chuyện AI tự do hơn.</div>
+            <div class="api-key-row">
+              <input id="geminiKeyInput" type="password" placeholder="AIza..." autocomplete="off" />
+              <button id="saveGeminiKeyBtn" class="btn btn-outline btn-sm" type="button">Lưu</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- OTA Auto-Update Card -->
+        <div class="card">
+          <div class="setting-row" style="border-top:none; padding-top:0;">
+            <div>
+              <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
+              <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
+            </div>
+            <span class="version-badge" id="appVersionLabel">v2.0.0 Native</span>
+          </div>
+          <button id="checkUpdateBtn" class="btn btn-outline btn-sm" style="width:100%; margin-top:8px;" type="button">🔄 Kiểm tra cập nhật ngay</button>
+        </div>
+
+        <!-- 3-step setup guide -->
+        <div class="card guide-card">
+          <h3 class="card-title">3 bước dùng cùng app Da Fit gốc</h3>
+          <ol class="guide-steps">
+            <li>Giữ nguyên app <strong>Da Fit</strong> kết nối với <strong>GOOJODOQ FB058</strong> như bình thường (không xóa, không tắt nghe gọi).</li>
+            <li>Mở app <strong>GOOJODOQ AI Fit</strong> bằng <strong>Chrome Android</strong> → bấm menu ⋮ → <em>"Thêm vào màn hình chính"</em> và bấm <strong>Bật thông báo Da Fit</strong> ở trên.</li>
+            <li>Vào app <strong>Da Fit → Thông báo → Ứng dụng khác</strong> → bật nhận thông báo từ <strong>Chrome / FB058 AI Fit</strong>. Từ giờ mỗi lần AI nâng cấp bài tập là đồng hồ tự rung hiển thị ngay!</li>
+          </ol>
+          <button id="resetAllBtn" class="btn btn-ghost btn-sm" type="button">↺ Khôi phục giáo án mặc định</button>
+        </div>
+
+        <!-- Diagnostic log -->
+        <div class="card">
+          <button id="toggleLogsBtn" class="collapse-head" type="button" aria-expanded="false">
+            <div>
+              <h3>Nhật ký BLE & Đồng bộ</h3>
+              <p id="syncLogCount">0 sự kiện</p>
+            </div>
+            <span class="chevron" id="logsChevron">▾</span>
+          </button>
+          <div id="syncLogsList" class="log-box hidden"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Modal: Edit Exercise -->
+  <div id="editExerciseModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="editExModalTitle">Chỉnh bài tập</h3>
+        <button class="modal-close" type="button" data-close-modal="editExerciseModal">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <label>
+            <span>Số hiệp</span>
+            <input id="editSetsInput" type="number" min="1" max="8" />
+          </label>
+          <label>
+            <span id="editTargetLabel">Số lần</span>
+            <input id="editTargetInput" type="number" min="5" max="180" />
+          </label>
+          <label>
+            <span>Nghỉ (giây)</span>
+            <input id="editRestInput" type="number" min="10" max="180" step="5" />
+          </label>
+        </div>
+        <p id="editExTip" class="muted-note"></p>
+      </div>
+      <div class="modal-foot">
+        <button id="deleteExBtn" class="btn btn-danger btn-sm" type="button">Xóa bài</button>
+        <button id="saveExBtn" class="btn btn-primary btn-sm" type="button">Lưu thay đổi</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Add Exercise Picker -->
+  <div id="addExerciseModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-tall">
+      <div class="modal-head">
+        <h3>Thêm bài tập tại nhà</h3>
+        <button class="modal-close" type="button" data-close-modal="addExerciseModal">×</button>
+      </div>
+      <div class="filter-row" id="libraryFilterRow"></div>
+      <div id="libraryPickerList" class="picker-list"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Workout Finished / RPE -->
+  <div id="rpeModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>🎉 Hoàn thành buổi tập!</h3>
+        <button class="modal-close" type="button" data-close-modal="rpeModal">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="rpe-summary" id="rpeSummaryStats"></div>
+        <p class="rpe-question">Bạn thấy buổi tập hôm nay thế nào để AI tự nâng cấp buổi sau?</p>
+        <div class="rpe-grid">
+          <button class="rpe-btn easy" type="button" data-rpe="rpe_easy">
+            <strong>😄 Quá nhẹ</strong>
+            <span>Tăng cấp & đẩy FB058</span>
+          </button>
+          <button class="rpe-btn ok" type="button" data-rpe="rpe_ok">
+            <strong>💪 Vừa sức</strong>
+            <span>Tinh chỉnh nhẹ</span>
+          </button>
+          <button class="rpe-btn hard" type="button" data-rpe="rpe_hard">
+            <strong>🥵 Rất nặng</strong>
+            <span>Hạ nhẹ giữ form</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Quick Watch Preview -->
+  <div id="watchPreviewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-compact">
+      <div class="modal-head">
+        <h3>Màn hình GOOJODOQ FB058</h3>
+        <button class="modal-close" type="button" data-close-modal="watchPreviewModal">×</button>
+      </div>
+      <div class="modal-watch-center">
+        <div class="fb058-hardware large">
+          <div class="strap strap-top"></div>
+          <div class="watch-body">
+            <div class="watch-crown"></div>
+            <div class="watch-screen-240">
+              <div class="ws-bar">
+                <span id="mwsBadge">FB058 SYNC</span>
+                <span id="mwsTime">17:34</span>
+              </div>
+              <div class="ws-header" id="mwsHeader">AI v1 • SẴN SÀNG</div>
+              <div class="ws-title" id="mwsTitle">Giảm mỡ – Tăng cơ</div>
+              <div class="ws-line" id="mwsLine1">Tập tại nhà • Cấp 2</div>
+              <div class="ws-line muted" id="mwsLine2">Bấm Bắt đầu để tập</div>
+              <div class="ws-footer">
+                <span>240×296</span>
+                <span class="ws-dot"></span>
+              </div>
+            </div>
+          </div>
+          <div class="strap strap-bottom"></div>
+        </div>
+        <p class="muted-note" id="mwsTimestamp">Cập nhật gần nhất: vừa xong</p>
+        <button id="modalPushTestBtn" class="btn btn-ai btn-sm" type="button" style="width:100%;">✨ Đẩy bài hôm nay lên đồng hồ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Custom Watch Face Generator (240x296 -> 480x592 PNG) -->
+  <div id="watchFaceModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-compact">
+      <div class="modal-head">
+        <h3>Ảnh Mặt đồng hồ FB058 (240×296)</h3>
+        <button class="modal-close" type="button" data-close-modal="watchFaceModal">×</button>
+      </div>
+      <div class="wf-preview-wrap">
+        <canvas id="watchFaceCanvas" width="480" height="592"></canvas>
+      </div>
+      <label class="mini-select-wrap" style="margin-bottom:8px;">
+        <span>Nội dung mặt đồng hồ</span>
+        <select id="wfContentSelect">
+          <option value="week" selected>📅 Lịch cả tuần T2–CN (cài 1 lần dùng mãi)</option>
+          <option value="day">🎯 Chi tiết bài tập hôm nay</option>
+        </select>
+      </label>
+      <div class="wf-options-grid">
+        <label class="mini-select-wrap">
+          <span>Vị trí giờ Da Fit</span>
+          <select id="wfClockPosSelect">
+            <option value="top" selected>Chừa trống phía trên</option>
+            <option value="bottom">Chừa trống phía dưới</option>
+            <option value="none">Đầy toàn màn hình</option>
+          </select>
+        </label>
+        <label class="mini-select-wrap">
+          <span>Giao diện màu</span>
+          <select id="wfThemeSelect">
+            <option value="oled" selected>Đen OLED</option>
+            <option value="navy">Xanh đêm</option>
+            <option value="sport">Tím thể thao</option>
+          </select>
+        </label>
+      </div>
+      <div class="wf-actions-row">
+        <button id="downloadWatchFaceBtn" class="btn btn-primary btn-sm" type="button">⬇ Tải ảnh về máy</button>
+        <button id="shareWatchFaceBtn" class="btn btn-ai btn-sm" type="button">📤 Chia sẻ / Lưu ảnh</button>
+      </div>
+      <p class="muted-note" style="margin-top:8px; text-align:center;">
+        Vào <strong>Da Fit → Mặt đồng hồ → Điều chỉnh</strong> → chọn ảnh vừa tải để đặt thẳng lên màn hình chính <strong>GOOJODOQ FB058</strong>!
+      </p>
+    </div>
+  </div>
+
+  <!-- Classic ordered scripts (works on BOTH file:// and http://localhost/https://) -->
+  <script src="./js/workouts.js" defer></script>
+  <script src="./js/ai-engine.js" defer></script>
+  <script src="./js/watch-sync.js" defer></script>
+  <script src="./js/app.js" defer></script>
+</body>
+</html>

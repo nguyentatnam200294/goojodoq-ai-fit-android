@@ -1,0 +1,781 @@
+package com.goojodoq.aifit
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.ParcelUuid
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import java.util.ArrayDeque
+
+/**
+ * 24/7 Foreground BLE Service replacing Da Fit for GOOJODOQ FB058 (MoYoung V2 0xFEEA).
+ */
+class WatchBleService : Service() {
+
+    companion object {
+        const val CHANNEL_ID = "goojodoq_ble_channel"
+        const val NOTIF_ID = 1058
+        const val PREFS_NAME = "goojodoq_native_prefs"
+        const val KEY_MAC = "saved_mac"
+        const val KEY_NAME = "saved_name"
+        const val KEY_AUTO_HR = "auto_hr_min"
+        const val KEY_FORWARD_NOTIF = "forward_notif"
+        const val KEY_GOAL_STEPS = "goal_steps"
+        const val DEFAULT_MAC = "AF:57:10:EA:15:F3"
+
+        const val ACTION_START = "com.goojodoq.aifit.START"
+        const val ACTION_SCAN = "com.goojodoq.aifit.SCAN"
+        const val ACTION_STOP_SCAN = "com.goojodoq.aifit.STOP_SCAN"
+        const val ACTION_CONNECT = "com.goojodoq.aifit.CONNECT"
+        const val ACTION_DISCONNECT = "com.goojodoq.aifit.DISCONNECT"
+        const val ACTION_SYNC_TIME = "com.goojodoq.aifit.SYNC_TIME"
+        const val ACTION_FIND_WATCH = "com.goojodoq.aifit.FIND_WATCH"
+        const val ACTION_START_HR = "com.goojodoq.aifit.START_HR"
+        const val ACTION_STOP_HR = "com.goojodoq.aifit.STOP_HR"
+        const val ACTION_SET_DYNAMIC_HR = "com.goojodoq.aifit.SET_DYNAMIC_HR"
+        const val ACTION_START_SPO2 = "com.goojodoq.aifit.START_SPO2"
+        const val ACTION_STOP_SPO2 = "com.goojodoq.aifit.STOP_SPO2"
+        const val ACTION_START_BP = "com.goojodoq.aifit.START_BP"
+        const val ACTION_READ_STEPS = "com.goojodoq.aifit.READ_STEPS"
+        const val ACTION_SET_AUTO_HR = "com.goojodoq.aifit.SET_AUTO_HR"
+        const val ACTION_SET_GOAL_STEPS = "com.goojodoq.aifit.SET_GOAL_STEPS"
+        const val ACTION_SEND_NOTIF = "com.goojodoq.aifit.SEND_NOTIF"
+        const val ACTION_SEND_RAW = "com.goojodoq.aifit.SEND_RAW"
+
+        const val EXTRA_ALL_DEVICES = "all_devices"
+        const val EXTRA_ADDRESS = "address"
+        const val EXTRA_ENABLED = "enabled"
+        const val EXTRA_MINUTES = "minutes"
+        const val EXTRA_STEPS = "steps"
+        const val EXTRA_TITLE = "title"
+        const val EXTRA_BODY = "body"
+        const val EXTRA_TYPE = "type"
+        const val EXTRA_HEX = "hex"
+
+        fun dispatch(context: Context, action: String, extras: (Intent.() -> Unit)? = null) {
+            val intent = Intent(context, WatchBleService::class.java).setAction(action)
+            if (extras != null) intent.extras()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }
+    }
+
+    private sealed class GattOp {
+        data class WriteChar(val char: BluetoothGattCharacteristic, val data: ByteArray, val label: String) : GattOp()
+        data class ReadChar(val char: BluetoothGattCharacteristic, val label: String) : GattOp()
+        data class EnableNotify(val char: BluetoothGattCharacteristic, val label: String) : GattOp()
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val opQueue = ArrayDeque<GattOp>()
+    private val reassembler = MoyoungProtocol.PacketReassembler()
+
+    private var bluetoothAdapter: BluetoothAdapter? = null
+    private var gatt: BluetoothGatt? = null
+    private var ctrlChar: BluetoothGattCharacteristic? = null
+    private var notifyChar: BluetoothGattCharacteristic? = null
+    private var stepsChar: BluetoothGattCharacteristic? = null
+    private var batteryChar: BluetoothGattCharacteristic? = null
+    private var stdHrChar: BluetoothGattCharacteristic? = null
+
+    private var opInFlight = false
+    private var negotiatedMtu = 23
+    private var userDisconnected = false
+    private var isScanning = false
+
+    private val periodicPoll = object : Runnable {
+        override fun run() {
+            if (WatchStateBus.connected) {
+                enqueueStepsAndBatteryRead()
+            }
+            handler.postDelayed(this, 60_000L)
+        }
+    }
+
+    private val stopScanRunnable = Runnable { stopBleScan() }
+    private val reconnectRunnable = Runnable {
+        if (!userDisconnected && !WatchStateBus.connected && !WatchStateBus.connecting) {
+            val mac = getSavedMac()
+            if (mac.isNotBlank()) connectByAddress(mac)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        val mgr = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        bluetoothAdapter = mgr?.adapter
+        loadPrefsToBus()
+        createNotificationChannel()
+        startForegroundSafely("Chưa kết nối đồng hồ")
+        handler.postDelayed(periodicPoll, 60_000L)
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        stopBleScan()
+        closeGatt()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        loadPrefsToBus()
+        when (intent?.action) {
+            ACTION_START -> {
+                updateForegroundNotification(
+                    if (WatchStateBus.connected) "Đã kết nối ${WatchStateBus.deviceName}" else "Sẵn sàng kết nối FB058"
+                )
+            }
+            ACTION_SCAN -> startBleScan(intent.getBooleanExtra(EXTRA_ALL_DEVICES, false))
+            ACTION_STOP_SCAN -> stopBleScan()
+            ACTION_CONNECT -> {
+                val addr = intent.getStringExtra(EXTRA_ADDRESS)?.takeIf { it.isNotBlank() } ?: getSavedMac()
+                userDisconnected = false
+                connectByAddress(addr)
+            }
+            ACTION_DISCONNECT -> {
+                userDisconnected = true
+                handler.removeCallbacks(reconnectRunnable)
+                closeGatt()
+                WatchStateBus.addLog("info", "Đã ngắt kết nối BLE.")
+            }
+            ACTION_SYNC_TIME -> sendCommand(MoyoungProtocol.CMD_SYNC_TIME, MoyoungProtocol.timePayload(), "sync_time")
+            ACTION_FIND_WATCH -> sendCommand(MoyoungProtocol.CMD_FIND_MY_WATCH, ByteArray(0), "find_watch")
+            ACTION_START_HR -> {
+                WatchStateBus.measuringHr = true
+                WatchStateBus.emitState()
+                sendCommand(MoyoungProtocol.CMD_TRIGGER_MEASURE_HR, MoyoungProtocol.hrTriggerPayload(true), "hr_start")
+                handler.postDelayed({
+                    if (WatchStateBus.measuringHr) {
+                        WatchStateBus.measuringHr = false
+                        WatchStateBus.emitState()
+                    }
+                }, 40_000L)
+            }
+            ACTION_STOP_HR -> {
+                WatchStateBus.measuringHr = false
+                WatchStateBus.emitState()
+                sendCommand(MoyoungProtocol.CMD_TRIGGER_MEASURE_HR, MoyoungProtocol.hrTriggerPayload(false), "hr_stop")
+            }
+            ACTION_SET_DYNAMIC_HR -> {
+                val en = intent.getBooleanExtra(EXTRA_ENABLED, false)
+                WatchStateBus.dynamicHrActive = en
+                WatchStateBus.emitState()
+                sendCommand(MoyoungProtocol.CMD_START_STOP_DYNAMIC_HR, MoyoungProtocol.dynamicHrPayload(en), if (en) "dyn_hr_on" else "dyn_hr_off")
+            }
+            ACTION_START_SPO2 -> {
+                WatchStateBus.measuringSpO2 = true
+                WatchStateBus.emitState()
+                sendCommand(MoyoungProtocol.CMD_TRIGGER_MEASURE_SPO2, MoyoungProtocol.spo2TriggerPayload(true), "spo2_start")
+                handler.postDelayed({
+                    if (WatchStateBus.measuringSpO2) {
+                        WatchStateBus.measuringSpO2 = false
+                        WatchStateBus.emitState()
+                    }
+                }, 45_000L)
+            }
+            ACTION_STOP_SPO2 -> {
+                WatchStateBus.measuringSpO2 = false
+                WatchStateBus.emitState()
+                sendCommand(MoyoungProtocol.CMD_TRIGGER_MEASURE_SPO2, MoyoungProtocol.spo2TriggerPayload(false), "spo2_stop")
+            }
+            ACTION_START_BP -> {
+                WatchStateBus.measuringBp = true
+                WatchStateBus.emitState()
+                sendCommand(MoyoungProtocol.CMD_TRIGGER_MEASURE_BP, MoyoungProtocol.bpTriggerPayload(true), "bp_start")
+                handler.postDelayed({
+                    if (WatchStateBus.measuringBp) {
+                        WatchStateBus.measuringBp = false
+                        WatchStateBus.emitState()
+                    }
+                }, 50_000L)
+            }
+            ACTION_READ_STEPS -> enqueueStepsAndBatteryRead()
+            ACTION_SET_AUTO_HR -> {
+                val min = intent.getIntExtra(EXTRA_MINUTES, 10)
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putInt(KEY_AUTO_HR, min).apply()
+                WatchStateBus.autoHrInterval = min
+                WatchStateBus.emitState()
+                sendCommand(MoyoungProtocol.CMD_SET_TIMING_MEASURE_HR, MoyoungProtocol.autoHrPayload(min), "auto_hr_${min}m")
+            }
+            ACTION_SET_GOAL_STEPS -> {
+                val steps = intent.getIntExtra(EXTRA_STEPS, 8000)
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putInt(KEY_GOAL_STEPS, steps).apply()
+                sendCommand(MoyoungProtocol.CMD_SET_GOAL_STEP, MoyoungProtocol.goalStepsPayload(steps), "goal_steps")
+            }
+            ACTION_SEND_NOTIF -> {
+                val title = intent.getStringExtra(EXTRA_TITLE) ?: "GOOJODOQ AI Fit"
+                val body = intent.getStringExtra(EXTRA_BODY) ?: ""
+                val nType = intent.getIntExtra(EXTRA_TYPE, MoyoungProtocol.NOTIFY_OTHER)
+                sendCommand(MoyoungProtocol.CMD_SEND_MESSAGE, MoyoungProtocol.notifyPayload(title, body, nType), "notify")
+            }
+            ACTION_SEND_RAW -> {
+                val hex = intent.getStringExtra(EXTRA_HEX) ?: ""
+                val bytes = MoyoungProtocol.hexToBytes(hex)
+                val c = ctrlChar
+                if (bytes.isNotEmpty() && c != null) {
+                    enqueueOp(GattOp.WriteChar(c, bytes, "raw_hex"))
+                } else {
+                    WatchStateBus.addLog("warn", "Hex không hợp lệ hoặc chưa kết nối kênh 0xFEE2.")
+                }
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun loadPrefsToBus() {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        WatchStateBus.deviceAddress = prefs.getString(KEY_MAC, DEFAULT_MAC) ?: DEFAULT_MAC
+        WatchStateBus.deviceName = prefs.getString(KEY_NAME, "GOOJODOQ FB058") ?: "GOOJODOQ FB058"
+        WatchStateBus.autoHrInterval = prefs.getInt(KEY_AUTO_HR, 10)
+        WatchStateBus.forwardNotifications = prefs.getBoolean(KEY_FORWARD_NOTIF, true)
+    }
+
+    private fun getSavedMac(): String {
+        return getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(KEY_MAC, DEFAULT_MAC) ?: DEFAULT_MAC
+    }
+
+    private fun saveDevice(address: String, name: String) {
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+            .putString(KEY_MAC, address)
+            .putString(KEY_NAME, name)
+            .apply()
+        WatchStateBus.deviceAddress = address
+        WatchStateBus.deviceName = name
+    }
+
+    private fun hasScanPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+        } else {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    private fun hasConnectPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = NotificationChannel(
+                CHANNEL_ID,
+                "Kết nối đồng hồ GOOJODOQ FB058",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Giữ kết nối Bluetooth 24/7 thay thế Da Fit"
+                setShowBadge(false)
+            }
+            val nm = getSystemService(NotificationManager::class.java)
+            nm?.createNotificationChannel(ch)
+        }
+    }
+
+    private fun buildForegroundNotification(text: String): Notification {
+        val openIntent = Intent(this, MainActivity::class.java)
+        val pi = PendingIntent.getActivity(
+            this, 0, openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_watch)
+            .setContentTitle("GOOJODOQ AI Fit")
+            .setContentText(text)
+            .setContentIntent(pi)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+    }
+
+    private fun startForegroundSafely(text: String) {
+        val n = buildForegroundNotification(text)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        } else {
+            startForeground(NOTIF_ID, n)
+        }
+    }
+
+    private fun updateForegroundNotification(text: String) {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        nm?.notify(NOTIF_ID, buildForegroundNotification(text))
+    }
+
+    // ==================== BLE SCANNING ====================
+    private val scanCallback = object : ScanCallback() {
+        @SuppressLint("MissingPermission")
+        override fun onScanResult(callbackType: Int, result: ScanResult) {
+            val dev = result.device ?: return
+            val name = try {
+                if (hasConnectPermission()) (dev.name ?: result.scanRecord?.deviceName ?: "") else (result.scanRecord?.deviceName ?: "")
+            } catch (_: SecurityException) {
+                ""
+            }
+            val addr = dev.address ?: return
+            WatchStateBus.upsertScanned(name, addr, result.rssi)
+        }
+
+        override fun onScanFailed(errorCode: Int) {
+            isScanning = false
+            WatchStateBus.scanning = false
+            WatchStateBus.addLog("warn", "Lỗi quét BLE (mã $errorCode). Hãy bật Bluetooth & Vị trí.")
+            WatchStateBus.emitState()
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startBleScan(allDevices: Boolean) {
+        val adapter = bluetoothAdapter
+        if (adapter == null || !adapter.isEnabled) {
+            WatchStateBus.addLog("warn", "Bluetooth đang tắt. Hãy bật Bluetooth trước.")
+            return
+        }
+        if (!hasScanPermission()) {
+            WatchStateBus.addLog("warn", "Chưa có quyền quét Bluetooth. Hãy bấm Cấp quyền.")
+            return
+        }
+        stopBleScan()
+        WatchStateBus.clearScanned()
+        val scanner = adapter.bluetoothLeScanner ?: run {
+            WatchStateBus.addLog("warn", "Thiết bị không hỗ trợ BLE scanner.")
+            return
+        }
+        val filters = if (allDevices) {
+            emptyList()
+        } else {
+            listOf(
+                ScanFilter.Builder()
+                    .setServiceUuid(ParcelUuid(MoyoungProtocol.UUID_SERVICE_MOYOUNG))
+                    .build()
+            )
+        }
+        val settings = ScanSettings.Builder()
+            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .build()
+        try {
+            scanner.startScan(filters, settings, scanCallback)
+            isScanning = true
+            WatchStateBus.scanning = true
+            WatchStateBus.addLog("info", if (allDevices) "Đang quét tất cả thiết bị BLE..." else "Đang quét đồng hồ MoYoung/Da Fit (0xFEEA)...")
+            WatchStateBus.emitState()
+            handler.removeCallbacks(stopScanRunnable)
+            handler.postDelayed(stopScanRunnable, 10_000L)
+        } catch (e: SecurityException) {
+            WatchStateBus.addLog("warn", "Thiếu quyền quét BLE: ${e.message}")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun stopBleScan() {
+        handler.removeCallbacks(stopScanRunnable)
+        if (!isScanning) return
+        try {
+            if (hasScanPermission()) {
+                bluetoothAdapter?.bluetoothLeScanner?.stopScan(scanCallback)
+            }
+        } catch (_: Exception) {
+            // ignore
+        }
+        isScanning = false
+        WatchStateBus.scanning = false
+        WatchStateBus.emitState()
+    }
+
+    // ==================== BLE CONNECTION ====================
+    @SuppressLint("MissingPermission")
+    private fun connectByAddress(address: String) {
+        val adapter = bluetoothAdapter
+        if (adapter == null || !adapter.isEnabled) {
+            WatchStateBus.addLog("warn", "Bluetooth đang tắt.")
+            return
+        }
+        if (!hasConnectPermission()) {
+            WatchStateBus.addLog("warn", "Chưa có quyền BLUETOOTH_CONNECT.")
+            return
+        }
+        stopBleScan()
+        closeGatt()
+
+        val device: BluetoothDevice = try {
+            adapter.getRemoteDevice(address)
+        } catch (e: Exception) {
+            WatchStateBus.addLog("warn", "Địa chỉ MAC không hợp lệ: $address")
+            return
+        }
+
+        WatchStateBus.connecting = true
+        WatchStateBus.deviceAddress = address
+        val label = try { device.name ?: WatchStateBus.deviceName } catch (_: SecurityException) { WatchStateBus.deviceName }
+        saveDevice(address, label)
+        WatchStateBus.addLog("info", "Đang kết nối $label ($address)...")
+        WatchStateBus.emitState()
+
+        try {
+            gatt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                device.connectGatt(this, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+            } else {
+                device.connectGatt(this, false, gattCallback)
+            }
+        } catch (e: SecurityException) {
+            WatchStateBus.connecting = false
+            WatchStateBus.addLog("warn", "Lỗi quyền khi kết nối: ${e.message}")
+            WatchStateBus.emitState()
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun closeGatt() {
+        opQueue.clear()
+        opInFlight = false
+        reassembler.reset()
+        ctrlChar = null
+        notifyChar = null
+        stepsChar = null
+        batteryChar = null
+        stdHrChar = null
+        try {
+            if (hasConnectPermission()) {
+                gatt?.disconnect()
+                gatt?.close()
+            }
+        } catch (_: Exception) {
+            // ignore
+        }
+        gatt = null
+        WatchStateBus.connected = false
+        WatchStateBus.connecting = false
+        WatchStateBus.hasMoyoungService = false
+        WatchStateBus.dynamicHrActive = false
+        WatchStateBus.measuringHr = false
+        WatchStateBus.measuringSpO2 = false
+        WatchStateBus.measuringBp = false
+        updateForegroundNotification("Chưa kết nối đồng hồ")
+        WatchStateBus.emitState()
+    }
+
+    private val gattCallback = object : BluetoothGattCallback() {
+        @SuppressLint("MissingPermission")
+        override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            if (newState == BluetoothProfile.STATE_CONNECTED) {
+                WatchStateBus.connected = true
+                WatchStateBus.connecting = false
+                WatchStateBus.addLog("ok", "Đã kết nối GATT: ${WatchStateBus.deviceName}!")
+                updateForegroundNotification("Đã kết nối ${WatchStateBus.deviceName}")
+                WatchStateBus.emitState()
+                try {
+                    if (hasConnectPermission()) {
+                        g.requestMtu(247)
+                    }
+                } catch (_: Exception) {
+                    try {
+                        if (hasConnectPermission()) g.discoverServices()
+                    } catch (_: Exception) { /* ignore */ }
+                }
+            } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                WatchStateBus.connected = false
+                WatchStateBus.connecting = false
+                WatchStateBus.hasMoyoungService = false
+                WatchStateBus.dynamicHrActive = false
+                opQueue.clear()
+                opInFlight = false
+                WatchStateBus.addLog("warn", "Mất kết nối BLE (status=$status).")
+                updateForegroundNotification("Đang chờ kết nối lại FB058...")
+                WatchStateBus.emitState()
+                if (!userDisconnected) {
+                    handler.removeCallbacks(reconnectRunnable)
+                    handler.postDelayed(reconnectRunnable, 4_000L)
+                }
+            }
+        }
+
+        @SuppressLint("MissingPermission")
+        override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
+            negotiatedMtu = if (status == BluetoothGatt.GATT_SUCCESS) mtu else 23
+            WatchStateBus.mtu = negotiatedMtu
+            WatchStateBus.addLog("info", "MTU = $negotiatedMtu (status=$status)")
+            WatchStateBus.emitState()
+            try {
+                if (hasConnectPermission()) g.discoverServices()
+            } catch (_: SecurityException) { /* ignore */ }
+        }
+
+        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                WatchStateBus.addLog("warn", "Lỗi tìm dịch vụ GATT: $status")
+                return
+            }
+
+            val moy = g.getService(MoyoungProtocol.UUID_SERVICE_MOYOUNG)
+            if (moy != null) {
+                WatchStateBus.hasMoyoungService = true
+                ctrlChar = moy.getCharacteristic(MoyoungProtocol.UUID_CHAR_CTRL)
+                notifyChar = moy.getCharacteristic(MoyoungProtocol.UUID_CHAR_NOTIFY)
+                stepsChar = moy.getCharacteristic(MoyoungProtocol.UUID_CHAR_STEPS)
+                WatchStateBus.addLog("ok", "Tìm thấy dịch vụ MoYoung 0xFEEA (ctrl=${ctrlChar != null}, notify=${notifyChar != null}, steps=${stepsChar != null})")
+            } else {
+                WatchStateBus.hasMoyoungService = false
+                WatchStateBus.addLog("warn", "Không thấy dịch vụ 0xFEEA trên thiết bị này.")
+            }
+
+            batteryChar = g.getService(MoyoungProtocol.UUID_SERVICE_BATTERY)?.getCharacteristic(MoyoungProtocol.UUID_CHAR_BATTERY)
+            stdHrChar = g.getService(MoyoungProtocol.UUID_SERVICE_HR)?.getCharacteristic(MoyoungProtocol.UUID_CHAR_HR)
+
+            notifyChar?.let { enqueueOp(GattOp.EnableNotify(it, "notify_0xFEE3")) }
+            stepsChar?.let { enqueueOp(GattOp.EnableNotify(it, "steps_0xFEE1")) }
+            stdHrChar?.let { enqueueOp(GattOp.EnableNotify(it, "std_hr_0x2A37")) }
+
+            // Initial sync on connect
+            sendCommand(MoyoungProtocol.CMD_SYNC_TIME, MoyoungProtocol.timePayload(), "init_sync_time")
+            val autoHr = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getInt(KEY_AUTO_HR, 10)
+            sendCommand(MoyoungProtocol.CMD_SET_TIMING_MEASURE_HR, MoyoungProtocol.autoHrPayload(autoHr), "init_auto_hr")
+            enqueueStepsAndBatteryRead()
+            WatchStateBus.emitState()
+        }
+
+        override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+            opInFlight = false
+            processNextOp()
+        }
+
+        override fun onCharacteristicWrite(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+            opInFlight = false
+            processNextOp()
+        }
+
+        @Deprecated("Legacy callback for API < 33")
+        override fun onCharacteristicRead(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+            if (status == BluetoothGatt.GATT_SUCCESS) {
+                handleIncomingCharacteristic(characteristic.uuid.toString(), characteristic.value ?: ByteArray(0))
+            }
+            opInFlight = false
+            processNextOp()
+        }
+
+        override fun onCharacteristicRead(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
+            if (status == BluetoothGatt.GATT_SUCCESS) {
+                handleIncomingCharacteristic(characteristic.uuid.toString(), value)
+            }
+            opInFlight = false
+            processNextOp()
+        }
+
+        @Deprecated("Legacy callback for API < 33")
+        override fun onCharacteristicChanged(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
+            handleIncomingCharacteristic(characteristic.uuid.toString(), characteristic.value ?: ByteArray(0))
+        }
+
+        override fun onCharacteristicChanged(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
+            handleIncomingCharacteristic(characteristic.uuid.toString(), value)
+        }
+    }
+
+    private fun handleIncomingCharacteristic(uuidStr: String, data: ByteArray) {
+        when (uuidStr.lowercase()) {
+            MoyoungProtocol.UUID_CHAR_BATTERY.toString() -> {
+                if (data.isNotEmpty()) {
+                    WatchStateBus.battery = data[0].toInt() and 0xFF
+                    WatchStateBus.addLog("ok", "Pin thật: ${WatchStateBus.battery}%")
+                    WatchStateBus.emitState()
+                }
+            }
+            MoyoungProtocol.UUID_CHAR_STEPS.toString() -> {
+                val snap = MoyoungProtocol.parseStepsCharacteristic(data)
+                if (snap != null) {
+                    WatchStateBus.steps = snap.steps
+                    WatchStateBus.distanceM = snap.distanceM
+                    WatchStateBus.calories = snap.calories
+                    WatchStateBus.addLog("ok", "Bước chân: ${snap.steps} • ${snap.distanceM}m • ${snap.calories} kcal")
+                    updateForegroundNotification("${WatchStateBus.deviceName} • ${snap.steps} bước • ♥ ${if (WatchStateBus.heartRate > 0) "${WatchStateBus.heartRate}" else "--"}")
+                    WatchStateBus.emitState()
+                }
+            }
+            MoyoungProtocol.UUID_CHAR_HR.toString() -> {
+                val bpm = MoyoungProtocol.parseStandardHeartRate(data)
+                if (bpm != null && bpm in 30..240) {
+                    WatchStateBus.heartRate = bpm
+                    WatchStateBus.emitState()
+                }
+            }
+            MoyoungProtocol.UUID_CHAR_NOTIFY.toString() -> {
+                val packets = reassembler.feed(data)
+                if (packets.isEmpty() && data.isNotEmpty()) {
+                    WatchStateBus.addLog("info", "RX 0xFEE3 raw: ${MoyoungProtocol.bytesToHex(data)}")
+                }
+                for ((cmd, payload) in packets) {
+                    when (val ev = MoyoungProtocol.decodeFrame(cmd, payload)) {
+                        is MoyoungProtocol.WatchEvent.HeartRate -> {
+                            WatchStateBus.heartRate = ev.bpm
+                            WatchStateBus.measuringHr = false
+                            WatchStateBus.addLog("ok", "Nhịp tim đo được: ${ev.bpm} BPM")
+                        }
+                        is MoyoungProtocol.WatchEvent.DynamicHeartRate -> {
+                            if (ev.finished) {
+                                WatchStateBus.dynamicHrActive = false
+                                WatchStateBus.addLog("info", "Đồng hồ đã dừng đo nhịp tim liên tục.")
+                            } else {
+                                WatchStateBus.heartRate = ev.bpm
+                                WatchStateBus.addLog("ok", "Nhịp tim lúc tập: ${ev.bpm} BPM")
+                            }
+                        }
+                        is MoyoungProtocol.WatchEvent.SpO2 -> {
+                            WatchStateBus.spo2 = ev.percent
+                            WatchStateBus.measuringSpO2 = false
+                            WatchStateBus.addLog("ok", "SpO₂ đo được: ${ev.percent}%")
+                        }
+                        is MoyoungProtocol.WatchEvent.BloodPressure -> {
+                            WatchStateBus.bpSys = ev.systolic
+                            WatchStateBus.bpDia = ev.diastolic
+                            WatchStateBus.measuringBp = false
+                            WatchStateBus.addLog("ok", "Huyết áp đo được: ${ev.systolic}/${ev.diastolic} mmHg")
+                        }
+                        is MoyoungProtocol.WatchEvent.RawFrame -> {
+                            WatchStateBus.addLog("info", "RX cmd=0x${"%02X".format(ev.cmd)} (${ev.payload.size}B): ${MoyoungProtocol.bytesToHex(ev.payload)}")
+                        }
+                    }
+                    WatchStateBus.emitState()
+                }
+            }
+        }
+    }
+
+    // ==================== SERIAL GATT QUEUE ====================
+    private fun enqueueStepsAndBatteryRead() {
+        batteryChar?.let { enqueueOp(GattOp.ReadChar(it, "read_battery")) }
+        stepsChar?.let { enqueueOp(GattOp.ReadChar(it, "read_steps")) }
+    }
+
+    private fun sendCommand(cmd: Int, payload: ByteArray, label: String) {
+        val c = ctrlChar
+        if (!WatchStateBus.connected || c == null) {
+            WatchStateBus.addLog("warn", "Chưa kết nối đồng hồ — bỏ qua lệnh $label.")
+            return
+        }
+        val effectiveMtu = if (negotiatedMtu > 23) negotiatedMtu else 20
+        val packet = MoyoungProtocol.buildPacket(cmd, payload, effectiveMtu)
+        val chunkSize = if (negotiatedMtu > 23) (negotiatedMtu - 3).coerceAtMost(244) else 20
+        var offset = 0
+        while (offset < packet.size) {
+            val end = (offset + chunkSize).coerceAtMost(packet.size)
+            enqueueOp(GattOp.WriteChar(c, packet.copyOfRange(offset, end), label))
+            offset = end
+        }
+        WatchStateBus.addLog("info", "TX $label (cmd=$cmd, ${packet.size}B): ${MoyoungProtocol.bytesToHex(packet, 16)}")
+    }
+
+    private fun enqueueOp(op: GattOp) {
+        handler.post {
+            opQueue.addLast(op)
+            if (!opInFlight) processNextOp()
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun processNextOp() {
+        val g = gatt ?: run {
+            opQueue.clear()
+            opInFlight = false
+            return
+        }
+        if (opQueue.isEmpty()) {
+            opInFlight = false
+            return
+        }
+        if (!hasConnectPermission()) {
+            opQueue.clear()
+            opInFlight = false
+            return
+        }
+        val op = opQueue.removeFirst()
+        opInFlight = true
+        try {
+            when (op) {
+                is GattOp.WriteChar -> {
+                    val useNoResp = (op.char.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
+                    val writeType = if (useNoResp) {
+                        BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                    } else {
+                        BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                    }
+                    val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        g.writeCharacteristic(op.char, op.data, writeType) == BluetoothGatt.GATT_SUCCESS
+                    } else {
+                        @Suppress("DEPRECATION")
+                        op.char.writeType = writeType
+                        @Suppress("DEPRECATION")
+                        op.char.value = op.data
+                        @Suppress("DEPRECATION")
+                        g.writeCharacteristic(op.char)
+                    }
+                    if (!ok) {
+                        opInFlight = false
+                        handler.postDelayed({ processNextOp() }, 40L)
+                    }
+                }
+                is GattOp.ReadChar -> {
+                    if (!g.readCharacteristic(op.char)) {
+                        opInFlight = false
+                        handler.postDelayed({ processNextOp() }, 40L)
+                    }
+                }
+                is GattOp.EnableNotify -> {
+                    g.setCharacteristicNotification(op.char, true)
+                    val cccd = op.char.getDescriptor(MoyoungProtocol.UUID_CCCD)
+                    if (cccd != null) {
+                        val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            g.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothGatt.GATT_SUCCESS
+                        } else {
+                            @Suppress("DEPRECATION")
+                            cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                            @Suppress("DEPRECATION")
+                            g.writeDescriptor(cccd)
+                        }
+                        if (!ok) {
+                            opInFlight = false
+                            handler.postDelayed({ processNextOp() }, 40L)
+                        }
+                    } else {
+                        opInFlight = false
+                        handler.postDelayed({ processNextOp() }, 40L)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            WatchStateBus.addLog("warn", "Lỗi GATT op: ${e.message}")
+            opInFlight = false
+            handler.postDelayed({ processNextOp() }, 40L)
+        }
+    }
+}

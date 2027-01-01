@@ -1,0 +1,613 @@
+(function (global) {
+  'use strict';
+
+  function clamp(val, min, max) {
+    return Math.max(min, Math.min(max, val));
+  }
+
+  function stripVietnamese(str) {
+    return (str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D');
+  }
+
+  function normalizeText(str) {
+    return stripVietnamese(str).toLowerCase().trim();
+  }
+
+  function formatDayWatchBody(day) {
+    if (!day || !Array.isArray(day.exercises) || !day.exercises.length) {
+      return 'Chưa có bài tập nào.';
+    }
+    return day.exercises.slice(0, 6).map((ex, idx) => {
+      const cleanName = String(ex.name || '').replace(/\s*\([^)]*\)\s*/g, '').trim();
+      const shortUnit = ex.type === 'time' ? (ex.target + 's') : String(ex.target);
+      return (idx + 1) + '. ' + cleanName + ' ' + ex.sets + 'x' + shortUnit;
+    }).join('\n');
+  }
+
+  function buildWatchDigest(version, level, dayTitle, firstEx, count, dayObj) {
+    if (dayObj && Array.isArray(dayObj.exercises) && dayObj.exercises.length) {
+      return formatDayWatchBody(dayObj);
+    }
+    const cleanTitle = (dayTitle || 'Tap hom nay').slice(0, 22);
+    const firstPart = firstEx ? firstEx.name + ' ' + firstEx.sets + 'x' + firstEx.target : '';
+    return cleanTitle + ' • ' + count + ' bai' + (firstPart ? '\n1. ' + firstPart : '');
+  }
+
+  function applyDurationTarget(day, durationMin, store) {
+    if (day.isRest) return;
+    let stats = store.estimateDayStats(day);
+    // Trim exercises if way over target duration
+    while (stats.totalMin > durationMin + 6 && day.exercises.length > 3) {
+      day.exercises.pop();
+      stats = store.estimateDayStats(day);
+    }
+    // Lower sets if still over
+    if (stats.totalMin > durationMin + 4) {
+      day.exercises.forEach((item) => {
+        if (item.sets > 2) item.sets = Math.max(2, item.sets - 1);
+      });
+      stats = store.estimateDayStats(day);
+    }
+    // Add sets or rest tightening if way under
+    if (stats.totalMin < durationMin - 8) {
+      day.exercises.forEach((item) => {
+        if (item.sets < 4) item.sets += 1;
+      });
+      stats = store.estimateDayStats(day);
+    }
+  }
+
+  function replaceKneeUnsafe(plan, changes, store) {
+    let swapped = 0;
+    plan.forEach((day) => {
+      day.exercises = day.exercises.map((item) => {
+        const meta = store.getExerciseById(item.exerciseId);
+        if (meta && meta.impact === 'high') {
+          const fallbackId = meta.regressionId && store.getExerciseById(meta.regressionId) && store.getExerciseById(meta.regressionId).impact === 'low'
+            ? meta.regressionId
+            : (meta.group === 'hiit' ? 'march_fast' : meta.group === 'lower' ? 'squat_tempo' : 'burpee_mod');
+          const fallback = store.getExerciseById(fallbackId);
+          if (fallback) {
+            swapped++;
+            changes.push('Đổi "' + item.name + '" → "' + fallback.name + '" (êm gối)');
+            return store.buildItem(fallback.id, {
+              sets: item.sets,
+              target: fallback.type === 'time' ? Math.max(30, fallback.baseRepsOrSec) : Math.max(8, fallback.baseRepsOrSec),
+              restSec: item.restSec
+            });
+          }
+        }
+        return item;
+      });
+    });
+    return swapped;
+  }
+
+  function adaptEquipment(plan, equipment, changes, store) {
+    let count = 0;
+    if (equipment === 'dumbbell') {
+      const swaps = {
+        pushup_std: 'db_floor_press',
+        pushup_wide: 'db_floor_press',
+        superman_pull: 'db_row_bent',
+        pike_pushup: 'db_shoulder_press',
+        squat_body: 'db_goblet_squat',
+        squat_tempo: 'db_goblet_squat',
+        glute_bridge: 'db_rdl',
+        burpee_mod: 'db_thruster'
+      };
+      plan.forEach((day) => {
+        if (day.isRest) return;
+        day.exercises = day.exercises.map((item) => {
+          const nextId = swaps[item.exerciseId];
+          if (nextId && !day.exercises.some((x) => x.exerciseId === nextId)) {
+            const nextMeta = store.getExerciseById(nextId);
+            if (nextMeta) {
+              count++;
+              if (count <= 5) changes.push('Thêm tạ tay: "' + item.name + '" → "' + nextMeta.name + '"');
+              return store.buildItem(nextId, { sets: item.sets, target: nextMeta.baseRepsOrSec, restSec: nextMeta.restSec });
+            }
+          }
+          return item;
+        });
+      });
+    } else if (equipment === 'band') {
+      const swaps = {
+        superman_pull: 'band_row',
+        pushup_knee: 'band_chest_press',
+        squat_body: 'band_squat'
+      };
+      plan.forEach((day) => {
+        if (day.isRest) return;
+        day.exercises = day.exercises.map((item) => {
+          const nextId = swaps[item.exerciseId];
+          if (nextId && !day.exercises.some((x) => x.exerciseId === nextId)) {
+            const nextMeta = store.getExerciseById(nextId);
+            if (nextMeta) {
+              count++;
+              changes.push('Thêm dây kháng lực: "' + item.name + '" → "' + nextMeta.name + '"');
+              return store.buildItem(nextId, { sets: item.sets, target: nextMeta.baseRepsOrSec, restSec: nextMeta.restSec });
+            }
+          }
+          return item;
+        });
+      });
+    } else {
+      // Bodyweight only: swap back dumbbell/band exercises
+      plan.forEach((day) => {
+        day.exercises = day.exercises.map((item) => {
+          const meta = store.getExerciseById(item.exerciseId);
+          if (meta && meta.equipment !== 'none') {
+            const fbId = meta.regressionId || (meta.group === 'upper' ? 'pushup_std' : meta.group === 'lower' ? 'squat_tempo' : 'burpee_mod');
+            const fb = store.getExerciseById(fbId);
+            if (fb) {
+              count++;
+              changes.push('Chuyển về không dụng cụ: "' + item.name + '" → "' + fb.name + '"');
+              return store.buildItem(fb.id, { sets: item.sets, target: fb.baseRepsOrSec, restSec: fb.restSec });
+            }
+          }
+          return item;
+        });
+      });
+    }
+    return count;
+  }
+
+  function upgradePlanLocal(state, options) {
+    const store = global.WorkoutStore;
+    const opts = options || {};
+    const reason = opts.reason || 'manual';
+    const profile = state.profile;
+    const newPlan = store.clonePlan(state.weekPlan);
+    const changes = [];
+
+    let newLevel = profile.level || 2;
+    let direction = 'up';
+
+    if (reason === 'rpe_hard') {
+      direction = 'down';
+      newLevel = clamp(newLevel - 1, 1, 10);
+    } else if (reason === 'rpe_easy') {
+      direction = 'up';
+      newLevel = clamp(newLevel + 1, 1, 10);
+    } else if (reason === 'rpe_ok') {
+      direction = 'maintain_plus';
+      newLevel = clamp(newLevel + (state.workoutLogs.length % 2 === 0 ? 1 : 0), 1, 10);
+    } else if (reason === 'manual') {
+      direction = 'up';
+      newLevel = clamp(newLevel + 1, 1, 10);
+    }
+
+    const equip = opts.equipment || profile.equipment;
+    const kneeSafe = typeof opts.kneeSafe === 'boolean' ? opts.kneeSafe : profile.kneeSafe;
+    const durationMin = opts.durationMin || profile.durationMin;
+
+    // 1. Respect knee safety
+    if (kneeSafe) {
+      replaceKneeUnsafe(newPlan, changes, store);
+    }
+
+    // 2. Adapt equipment if changed
+    if (opts.equipment && opts.equipment !== profile.equipment) {
+      adaptEquipment(newPlan, equip, changes, store);
+    }
+
+    // 3. Progress or regress exercises
+    let progressedCount = 0;
+    let repAdjustCount = 0;
+    const maxProgPerUpgrade = direction === 'up' ? 3 : 1;
+
+    newPlan.forEach((day) => {
+      if (day.isRest) return;
+      day.exercises = day.exercises.map((item) => {
+        const meta = store.getExerciseById(item.exerciseId);
+        if (!meta) return item;
+
+        if (direction === 'up' || direction === 'maintain_plus') {
+          const canProgress = meta.progressionId && progressedCount < maxProgPerUpgrade;
+          const nextMeta = canProgress ? store.getExerciseById(meta.progressionId) : null;
+          const equipOk = nextMeta && (nextMeta.equipment === 'none' || nextMeta.equipment === equip);
+          const impactOk = nextMeta && (!kneeSafe || nextMeta.impact === 'low');
+          const notDup = nextMeta && !day.exercises.some((x) => x.exerciseId === nextMeta.id);
+
+          if (canProgress && nextMeta && equipOk && impactOk && notDup && (direction === 'up' || day.dayIndex === state.selectedDayIndex)) {
+            progressedCount++;
+            changes.push(day.shortLabel + ': Nâng "' + item.name + '" → "' + nextMeta.name + '"');
+            return store.buildItem(nextMeta.id, {
+              sets: clamp(item.sets, 3, 4),
+              target: nextMeta.type === 'time' ? clamp(nextMeta.baseRepsOrSec, 25, 60) : clamp(nextMeta.baseRepsOrSec, 8, 22),
+              restSec: clamp(nextMeta.restSec - (newLevel >= 6 ? 5 : 0), 25, 65)
+            });
+          }
+
+          // Otherwise bump reps/time or sets slightly
+          const nextItem = Object.assign({}, item);
+          if (item.type === 'time') {
+            if (item.target < 60) {
+              nextItem.target += 5;
+              repAdjustCount++;
+            } else if (item.sets < 4) {
+              nextItem.sets += 1;
+              repAdjustCount++;
+            }
+          } else {
+            if (item.target < 20) {
+              nextItem.target += 2;
+              repAdjustCount++;
+            } else if (item.sets < 4) {
+              nextItem.sets += 1;
+              repAdjustCount++;
+            }
+          }
+          if (nextItem.restSec > 30 && direction === 'up') {
+            nextItem.restSec -= 5;
+          }
+          return nextItem;
+        } else if (direction === 'down') {
+          const prevMeta = meta.regressionId ? store.getExerciseById(meta.regressionId) : null;
+          if (prevMeta && progressedCount < 2 && !day.exercises.some((x) => x.exerciseId === prevMeta.id)) {
+            progressedCount++;
+            changes.push(day.shortLabel + ': Hạ nhẹ "' + item.name + '" → "' + prevMeta.name + '"');
+            return store.buildItem(prevMeta.id, {
+              sets: clamp(item.sets - 0, 2, 3),
+              target: prevMeta.baseRepsOrSec,
+              restSec: clamp(prevMeta.restSec + 10, 35, 65)
+            });
+          }
+          const nextItem = Object.assign({}, item);
+          if (item.type === 'time') {
+            nextItem.target = Math.max(20, item.target - 5);
+          } else {
+            nextItem.target = Math.max(6, item.target - 2);
+          }
+          nextItem.restSec = clamp(item.restSec + 5, 30, 70);
+          repAdjustCount++;
+          return nextItem;
+        }
+        return item;
+      });
+
+      applyDurationTarget(day, durationMin, store);
+    });
+
+    if (repAdjustCount > 0) {
+      if (direction === 'up') {
+        changes.push('Tăng thêm +2 lần (hoặc +5 giây) & rút ngắn 5s nghỉ ở ' + repAdjustCount + ' bài');
+      } else if (direction === 'maintain_plus') {
+        changes.push('Tinh chỉnh tăng nhẹ khối lượng ở ' + repAdjustCount + ' bài để cơ thích nghi tốt hơn');
+      } else if (direction === 'down') {
+        changes.push('Giảm nhẹ khối lượng & tăng +5s nghỉ ở ' + repAdjustCount + ' bài để tránh quá sức');
+      }
+    }
+
+    if (changes.length === 0) {
+      changes.push('Tối ưu lại thứ tự bài tập & thời lượng ~' + durationMin + ' phút/buổi');
+    }
+
+    const nextVersion = (state.planVersion || 1) + 1;
+    const todayDay = newPlan[state.selectedDayIndex] || newPlan[0];
+    const summaryMap = {
+      manual: 'AI đã nâng cấp giáo án lên Cấp ' + newLevel + ' (AI v' + nextVersion + ') để tăng tốc đốt mỡ & phát triển cơ.',
+      rpe_easy: 'Buổi trước khá nhẹ với bạn! AI tự tăng lên Cấp ' + newLevel + ' (AI v' + nextVersion + ') để kích thích cơ tốt hơn.',
+      rpe_ok: 'Bạn đang theo đúng nhịp! AI tinh chỉnh nhẹ sang AI v' + nextVersion + ' (Cấp ' + newLevel + ') giúp tiến bộ bền vững.',
+      rpe_hard: 'Buổi trước khá nặng. AI đã hạ nhịp hợp lý về Cấp ' + newLevel + ' (AI v' + nextVersion + ') để giữ form chuẩn và hồi phục.',
+      goal_change: 'Đã cập nhật giáo án theo thiết lập mới của bạn (AI v' + nextVersion + ', ~' + durationMin + ' phút/buổi).'
+    };
+
+    const watchDigest = buildWatchDigest(
+      nextVersion,
+      newLevel,
+      todayDay.title,
+      todayDay.exercises[0],
+      todayDay.exercises.length,
+      todayDay
+    );
+
+    return {
+      newPlan: newPlan,
+      newLevel: newLevel,
+      newVersion: nextVersion,
+      summary: summaryMap[reason] || summaryMap.manual,
+      changes: changes,
+      watchDigest: watchDigest,
+      nextProfilePatch: {
+        level: newLevel,
+        equipment: equip,
+        kneeSafe: kneeSafe,
+        durationMin: durationMin
+      }
+    };
+  }
+
+  function handleChatLocal(prompt, state) {
+    const store = global.WorkoutStore;
+    const text = normalizeText(prompt);
+    const changes = [];
+    let newPlan = store.clonePlan(state.weekPlan);
+    let newLevel = state.profile.level || 2;
+    let equipment = state.profile.equipment;
+    let kneeSafe = state.profile.kneeSafe;
+    let durationMin = state.profile.durationMin;
+    let handled = false;
+    let reply = '';
+
+    // Parse minutes request (e.g., "15 phut", "20p", "35 phut")
+    const minMatch = text.match(/(\d{1,2})\s*(phut|p\b|min)/);
+    if (minMatch) {
+      const requestedMin = clamp(parseInt(minMatch[1], 10), 10, 60);
+      durationMin = requestedMin;
+      newPlan.forEach((day) => applyDurationTarget(day, requestedMin, store));
+      changes.push('Điều chỉnh thời lượng các buổi tập về khoảng ' + requestedMin + ' phút');
+      reply = 'Mình đã sắp xếp lại giáo án gọn trong khoảng **' + requestedMin + ' phút/buổi** để bạn tập đều mà vẫn đủ đốt mỡ, giữ cơ.';
+      handled = true;
+    }
+
+    // Knee safe / low impact
+    if (/(dau goi|goi|khong nhay|nhay|em goi|it tac dong)/.test(text)) {
+      kneeSafe = true;
+      const swapped = replaceKneeUnsafe(newPlan, changes, store);
+      if (!swapped) changes.push('Đã bật chế độ bảo vệ khớp gối (toàn bộ bài không bật nhảy)');
+      reply = 'Mình đã bật chế độ **Bảo vệ khớp gối** và loại bỏ các bài bật nhảy mạnh, thay bằng bài cường độ tương đương nhưng êm khớp hơn.';
+      handled = true;
+    }
+
+    // Equipment switch
+    if (/(ta tay|co ta|dumbbell|dung cu)/.test(text)) {
+      equipment = 'dumbbell';
+      adaptEquipment(newPlan, 'dumbbell', changes, store);
+      reply = 'Đã chuyển giáo án sang chế độ **Tập tại nhà với Tạ tay** giúp tăng cơ ngực, lưng, vai và đùi nhanh hơn.';
+      handled = true;
+    } else if (/(day khang luc|day chun|band)/.test(text)) {
+      equipment = 'band';
+      adaptEquipment(newPlan, 'band', changes, store);
+      reply = 'Đã cập nhật các bài tập kết hợp **Dây kháng lực** tại nhà để tăng độ siết cơ.';
+      handled = true;
+    } else if (/(khong dung cu|tay khong|chi bodyweight)/.test(text)) {
+      equipment = 'none';
+      adaptEquipment(newPlan, 'none', changes, store);
+      reply = 'Đã đưa giáo án về chế độ **Không dụng cụ (Bodyweight)** gọn nhẹ tại nhà.';
+      handled = true;
+    }
+
+    // Focus muscles
+    const todayDay = newPlan[state.selectedDayIndex] || newPlan[0];
+    if (/(bung|core|eo|mo bung)/.test(text)) {
+      const candidates = ['mountain_climber', 'bicycle_crunch', 'leg_raise', 'hollow_hold'];
+      let added = 0;
+      candidates.forEach((id) => {
+        if (added < 2 && !todayDay.exercises.some((x) => x.exerciseId === id)) {
+          const item = store.buildItem(id);
+          if (item) {
+            todayDay.exercises.push(item);
+            changes.push('Thêm bài vào ' + todayDay.shortLabel + ': "' + item.name + '"');
+            added++;
+          }
+        }
+      });
+      reply = 'Mình đã bổ sung thêm các bài **siết bụng & đốt mỡ eo sâu** vào lịch **' + todayDay.shortLabel + ' (' + todayDay.title + ')**.';
+      handled = true;
+    } else if (/(nguc|tay|vai|than tren)/.test(text)) {
+      const candidateId = equipment === 'dumbbell' ? 'db_floor_press' : 'pushup_wide';
+      if (!todayDay.exercises.some((x) => x.exerciseId === candidateId)) {
+        const item = store.buildItem(candidateId);
+        if (item) {
+          todayDay.exercises.unshift(item);
+          changes.push('Ưu tiên bài vào ' + todayDay.shortLabel + ': "' + item.name + '"');
+        }
+      }
+      reply = 'Đã đẩy bài **ngực – tay – vai** lên đầu buổi **' + todayDay.shortLabel + '** để ưu tiên tăng cơ khi bạn còn sung sức nhất.';
+      handled = true;
+    } else if (/(chan|mong|dui)/.test(text)) {
+      const candidateId = equipment === 'dumbbell' ? 'db_goblet_squat' : (kneeSafe ? 'glute_bridge_single' : 'squat_jump');
+      if (!todayDay.exercises.some((x) => x.exerciseId === candidateId)) {
+        const item = store.buildItem(candidateId);
+        if (item) {
+          todayDay.exercises.unshift(item);
+          changes.push('Ưu tiên bài vào ' + todayDay.shortLabel + ': "' + item.name + '"');
+        }
+      }
+      reply = 'Đã thêm điểm nhấn **chân & mông** vào buổi **' + todayDay.shortLabel + '** — nhóm cơ lớn nhất giúp đốt calo mạnh!';
+      handled = true;
+    }
+
+    // Difficulty up / down
+    if (/(nang|kho hon|tang cap|tang do kho|manh hon|dot mo hon|cardio|hiit)/.test(text)) {
+      const up = upgradePlanLocal(
+        Object.assign({}, state, {
+          weekPlan: newPlan,
+          profile: Object.assign({}, state.profile, { level: newLevel, equipment: equipment, kneeSafe: kneeSafe, durationMin: durationMin })
+        }),
+        { reason: 'manual', equipment: equipment, kneeSafe: kneeSafe, durationMin: durationMin }
+      );
+      return {
+        reply: (reply ? reply + '\n\n' : '') + up.summary,
+        upgrade: up,
+        usedRemote: false
+      };
+    }
+
+    if (/(nhe hon|giam|met|dau moi|de hon|moi tap)/.test(text)) {
+      const down = upgradePlanLocal(
+        Object.assign({}, state, {
+          weekPlan: newPlan,
+          profile: Object.assign({}, state.profile, { level: newLevel, equipment: equipment, kneeSafe: kneeSafe, durationMin: durationMin })
+        }),
+        { reason: 'rpe_hard', equipment: equipment, kneeSafe: kneeSafe, durationMin: durationMin }
+      );
+      return {
+        reply: (reply ? reply + '\n\n' : '') + down.summary,
+        upgrade: down,
+        usedRemote: false
+      };
+    }
+
+    if (/(tao lai|tuan moi|reset)/.test(text)) {
+      const fresh = store.clonePlan(state.weekPlan);
+      const up = upgradePlanLocal(Object.assign({}, state, { weekPlan: fresh }), { reason: 'rpe_ok' });
+      return {
+        reply: 'Mình đã làm mới và tối ưu lại lộ trình tuần này lên **AI v' + up.newVersion + '** để đỡ nhàm chán!',
+        upgrade: up,
+        usedRemote: false
+      };
+    }
+
+    if (handled) {
+      const nextVersion = (state.planVersion || 1) + 1;
+      const watchDigest = buildWatchDigest(nextVersion, newLevel, todayDay.title, todayDay.exercises[0], todayDay.exercises.length);
+      return {
+        reply: reply,
+        upgrade: {
+          newPlan: newPlan,
+          newLevel: newLevel,
+          newVersion: nextVersion,
+          summary: reply.replace(/\*\*/g, ''),
+          changes: changes,
+          watchDigest: watchDigest,
+          nextProfilePatch: { level: newLevel, equipment: equipment, kneeSafe: kneeSafe, durationMin: durationMin }
+        },
+        usedRemote: false
+      };
+    }
+
+    return {
+      reply: 'Mình đã ghi nhận yêu cầu của bạn! Hiện bạn có thể thử các lệnh nhanh như:\n• *"Nâng độ khó +1 cấp"*\n• *"Đau gối, đổi bài không nhảy"*\n• *"Rút gọn còn 15 phút"*\n• *"Tăng bài bụng & ngực"*\n• *"Chuyển sang tập có tạ tay"*\n\nHoặc dán Gemini API Key trong tab **Đồng Hồ** để trò chuyện AI tự do không giới hạn.',
+      upgrade: null,
+      usedRemote: false
+    };
+  }
+
+  async function callGeminiCoach(prompt, state) {
+    const store = global.WorkoutStore;
+    const apiKey = (state.profile.geminiApiKey || '').trim();
+    if (!apiKey) {
+      return handleChatLocal(prompt, state);
+    }
+
+    const allowedList = store.EXERCISE_LIBRARY.map((e) => ({
+      id: e.id,
+      name: e.name,
+      group: e.group,
+      equipment: e.equipment,
+      impact: e.impact,
+      type: e.type
+    }));
+
+    const currentCompact = state.weekPlan.map((d) => ({
+      dayIndex: d.dayIndex,
+      shortLabel: d.shortLabel,
+      title: d.title,
+      isRest: d.isRest,
+      exercises: d.exercises.map((x) => ({
+        exerciseId: x.exerciseId,
+        sets: x.sets,
+        target: x.target,
+        restSec: x.restSec
+      }))
+    }));
+
+    const sysPrompt =
+      'Bạn là HLV AI cá nhân cho đồng hồ GOOJODOQ FB058 (màn hình 240x296). ' +
+      'Mục tiêu người dùng: Giảm mỡ, tăng cơ tại nhà. ' +
+      'Trả về DUY NHẤT JSON hợp lệ (không markdown) theo schema: ' +
+      '{"reply":"Chuỗi tiếng Việt ngắn gọn thân thiện","shouldUpdate":true,"newLevel":3,"changes":["Thay đổi 1","Thay đổi 2"],"updatedDays":[{"dayIndex":0,"title":"...","exercises":[{"exerciseId":"id trong danh sách","sets":3,"target":12,"restSec":45}]}]}. ' +
+      'Chỉ dùng exerciseId có trong danh sách sau: ' + JSON.stringify(allowedList) + '. ' +
+      'Giáo án hiện tại: ' + JSON.stringify(currentCompact) + '. ' +
+      'Hồ sơ: ' + JSON.stringify({
+        level: state.profile.level,
+        equipment: state.profile.equipment,
+        durationMin: state.profile.durationMin,
+        kneeSafe: state.profile.kneeSafe
+      });
+
+    try {
+      const resp = await fetch(
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(apiKey),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: sysPrompt + '\n\nYêu cầu người dùng: ' + prompt }] }],
+            generationConfig: {
+              temperature: 0.4,
+              responseMimeType: 'application/json'
+            }
+          })
+        }
+      );
+
+      if (!resp.ok) {
+        throw new Error('HTTP ' + resp.status);
+      }
+
+      const data = await resp.json();
+      const rawText = data && data.candidates && data.candidates[0] && data.candidates[0].content &&
+        data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text;
+      if (!rawText) throw new Error('Empty AI response');
+
+      const parsed = JSON.parse(rawText);
+      if (!parsed.shouldUpdate || !Array.isArray(parsed.updatedDays) || !parsed.updatedDays.length) {
+        return {
+          reply: parsed.reply || 'Mình đã nhận câu hỏi của bạn.',
+          upgrade: null,
+          usedRemote: true
+        };
+      }
+
+      const newPlan = store.clonePlan(state.weekPlan);
+      parsed.updatedDays.forEach((ud) => {
+        const idx = clamp(Number(ud.dayIndex), 0, 6);
+        if (!newPlan[idx] || !Array.isArray(ud.exercises)) return;
+        const rebuilt = ud.exercises
+          .filter((x) => store.getExerciseById(x.exerciseId))
+          .map((x) => store.buildItem(x.exerciseId, {
+            sets: clamp(Number(x.sets) || 3, 1, 6),
+            target: clamp(Number(x.target) || 12, 5, 90),
+            restSec: clamp(Number(x.restSec) || 40, 10, 120)
+          }))
+          .filter(Boolean);
+        if (rebuilt.length) {
+          newPlan[idx].exercises = rebuilt;
+          if (ud.title) newPlan[idx].title = String(ud.title).slice(0, 40);
+        }
+      });
+
+      const newLevel = clamp(Number(parsed.newLevel) || state.profile.level, 1, 10);
+      const nextVersion = (state.planVersion || 1) + 1;
+      const todayDay = newPlan[state.selectedDayIndex] || newPlan[0];
+      const changes = Array.isArray(parsed.changes) && parsed.changes.length
+        ? parsed.changes.slice(0, 8)
+        : ['Cập nhật giáo án theo yêu cầu trực tiếp từ Gemini AI'];
+
+      return {
+        reply: parsed.reply || 'Gemini AI đã cập nhật giáo án riêng cho bạn!',
+        upgrade: {
+          newPlan: newPlan,
+          newLevel: newLevel,
+          newVersion: nextVersion,
+          summary: parsed.reply || ('Gemini AI nâng cấp lên AI v' + nextVersion),
+          changes: changes,
+          watchDigest: buildWatchDigest(nextVersion, newLevel, todayDay.title, todayDay.exercises[0], todayDay.exercises.length),
+          nextProfilePatch: { level: newLevel }
+        },
+        usedRemote: true
+      };
+    } catch (err) {
+      const local = handleChatLocal(prompt, state);
+      local.reply = '*(Không gọi được Gemini API: ' + err.message + ' — đã dùng bộ AI tích hợp sẵn)*\n\n' + local.reply;
+      local.usedRemote = false;
+      return local;
+    }
+  }
+
+  global.AIEngine = {
+    upgradePlanLocal: upgradePlanLocal,
+    handleChatLocal: handleChatLocal,
+    callGeminiCoach: callGeminiCoach,
+    buildWatchDigest: buildWatchDigest,
+    formatDayWatchBody: formatDayWatchBody
+  };
+})(window);
