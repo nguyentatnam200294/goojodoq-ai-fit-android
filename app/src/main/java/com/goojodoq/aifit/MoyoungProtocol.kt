@@ -31,12 +31,26 @@ object MoyoungProtocol {
     const val CMD_QUERY_TIMING_MEASURE_HR = 47
     const val CMD_SYNC_TIME = 49
     const val CMD_SYNC_SLEEP = 50
+    const val CMD_QUERY_PAST_HR_1 = 53
     const val CMD_SEND_MESSAGE = 65
+    const val CMD_SET_MUSIC_INFO = 68
     const val CMD_FIND_MY_WATCH = 97
+    const val CMD_NOTIFY_PHONE_OP = 103
     const val CMD_START_STOP_DYNAMIC_HR = 104
     const val CMD_TRIGGER_MEASURE_BP = 105
     const val CMD_TRIGGER_MEASURE_SPO2 = 107
     const val CMD_TRIGGER_MEASURE_HR = 109
+    const val CMD_SET_MUSIC_STATE = 123
+
+    // Incoming phone/media operations from watch (CMD_NOTIFY_PHONE_OP)
+    const val OP_PLAY_PAUSE = 0
+    const val OP_PREV = 1
+    const val OP_NEXT = 2
+    const val OP_DROP_CALL = 3
+    const val OP_VOL_UP = 4
+    const val OP_VOL_DOWN = 5
+    const val OP_PLAY = 6
+    const val OP_PAUSE = 7
 
     // Notification types
     const val NOTIFY_CALL = 0
@@ -113,6 +127,20 @@ object MoyoungProtocol {
         byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte())
     }
 
+    /** CMD_SET_MUSIC_INFO (68): [isArtist ? 1 : 0] + UTF-8 song/artist text */
+    fun musicInfoPayload(text: String, isArtist: Boolean): ByteArray {
+        val clean = text.replace("\n", " ").trim().take(60)
+        val raw = clean.toByteArray(Charsets.UTF_8)
+        val slice = if (raw.size > 90) raw.copyOf(90) else raw
+        return byteArrayOf(if (isArtist) 1 else 0) + slice
+    }
+
+    /** CMD_SET_MUSIC_STATE (123): [1] playing / [0] paused */
+    fun musicStatePayload(playing: Boolean): ByteArray = byteArrayOf(if (playing) 1 else 0)
+
+    /** CMD_QUERY_PAST_HR_1 (53): [index] (0..7) */
+    fun pastHrQueryPayload(index: Int = 0): ByteArray = byteArrayOf((index and 0xFF).toByte())
+
     fun notifyPayload(title: String, body: String, type: Int = NOTIFY_OTHER): ByteArray {
         val cleanTitle = title.replace("\n", " ").trim().take(32)
         val cleanBody = body.trim().take(220)
@@ -164,6 +192,7 @@ object MoyoungProtocol {
         data class DynamicHeartRate(val bpm: Int, val finished: Boolean) : WatchEvent()
         data class SpO2(val percent: Int) : WatchEvent()
         data class BloodPressure(val systolic: Int, val diastolic: Int) : WatchEvent()
+        data class PhoneOperation(val op: Int) : WatchEvent()
         data class RawFrame(val cmd: Int, val payload: ByteArray) : WatchEvent()
     }
 
@@ -204,6 +233,13 @@ object MoyoungProtocol {
                     } else {
                         WatchEvent.RawFrame(cmd, payload)
                     }
+                } else {
+                    WatchEvent.RawFrame(cmd, payload)
+                }
+            }
+            CMD_NOTIFY_PHONE_OP -> {
+                if (payload.isNotEmpty()) {
+                    WatchEvent.PhoneOperation(payload[0].toInt() and 0xFF)
                 } else {
                     WatchEvent.RawFrame(cmd, payload)
                 }

@@ -270,6 +270,12 @@
             <button id="pauseResumeBtn" class="btn btn-outline btn-sm hidden" type="button">⏸ Tạm dừng</button>
             <button id="finishWorkoutBtn" class="btn btn-outline btn-sm" type="button">✓ Kết thúc buổi tập</button>
           </div>
+          <div class="mini-music-bar">
+            <button id="wkPrevTrackBtn" class="btn btn-ghost btn-xs" type="button" title="Bài trước">⏮</button>
+            <button id="wkPlayPauseBtn" class="btn btn-ghost btn-xs" type="button" title="Phát/Tạm dừng">⏯</button>
+            <button id="wkNextTrackBtn" class="btn btn-ghost btn-xs" type="button" title="Bài tiếp">⏭</button>
+            <span id="wkMusicLabel" class="mini-music-label">🎵 Điều khiển nhạc</span>
+          </div>
         </div>
       </section>
 
@@ -384,6 +390,85 @@
               <option value="30">Tự đo: 30 phút</option>
             </select>
           </div>
+
+          <div class="charts-grid">
+            <div class="chart-box">
+              <div class="chart-head">
+                <span>Biểu đồ Nhịp tim</span>
+                <strong id="hrStatsText">--</strong>
+              </div>
+              <svg id="hrHistoryChart" viewBox="0 0 200 44" class="sparkline" preserveAspectRatio="none"></svg>
+            </div>
+            <div class="chart-box">
+              <div class="chart-head">
+                <span>Biểu đồ SpO₂</span>
+                <strong id="spo2StatsText">--</strong>
+              </div>
+              <svg id="spo2HistoryChart" viewBox="0 0 200 44" class="sparkline" preserveAspectRatio="none"></svg>
+            </div>
+          </div>
+
+          <div class="sensor-controls-row" style="margin-top:8px;">
+            <button id="queryPastHrBtn" class="btn btn-outline btn-xs" type="button">↻ Kéo lịch sử tim</button>
+            <label class="inline-controls" style="font-size:0.72rem; color:var(--muted);">
+              <span>Cảnh báo tim &gt;</span>
+              <select id="hrAlertMaxSelect" class="time-input">
+                <option value="150">150</option>
+                <option value="160">160</option>
+                <option value="170" selected>170</option>
+                <option value="180">180</option>
+                <option value="190">190</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <!-- 2-Way Music Control Card -->
+        <div class="card">
+          <div class="section-head" style="margin:0 0 8px;">
+            <h3 class="card-title" style="margin:0;">🎵 Nghe nhạc 2 chiều</h3>
+            <span class="inline-tag" id="musicStateBadge">Sẵn sàng</span>
+          </div>
+          <div class="music-now-playing">
+            <div class="music-title" id="musicTitleText">Chưa có bài hát đang phát</div>
+            <div class="music-artist" id="musicArtistText">Mở Spotify / YouTube Music / Zing MP3 để tự đồng bộ tên bài lên FB058</div>
+          </div>
+          <div class="music-controls-row">
+            <button id="musicVolDownBtn" class="btn btn-ghost btn-sm" type="button">🔉</button>
+            <button id="musicPrevBtn" class="btn btn-outline btn-sm" type="button">⏮</button>
+            <button id="musicPlayPauseBtn" class="btn btn-primary btn-sm" type="button">⏯</button>
+            <button id="musicNextBtn" class="btn btn-outline btn-sm" type="button">⏭</button>
+            <button id="musicVolUpBtn" class="btn btn-ghost btn-sm" type="button">🔊</button>
+          </div>
+          <button id="pushMusicBtn" class="btn btn-ai btn-xs" style="width:100%; margin-top:8px;" type="button">📡 Đẩy tên bài hát lên màn hình FB058</button>
+        </div>
+
+        <!-- Google Maps Turn-by-Turn Navigation Card -->
+        <div class="card">
+          <div class="setting-row" style="border-top:none; padding-top:0;">
+            <div>
+              <h3 class="card-title" style="margin-bottom:2px;">🗺 Dẫn đường Google Maps</h3>
+              <div class="setting-sub">Tự đẩy mũi tên rẽ trái/phải &amp; tên đường sang FB058</div>
+            </div>
+            <label class="switch">
+              <input id="mapsNavToggle" type="checkbox" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="nav-preview-box">
+            <div class="nav-instr" id="mapsLiveInstruction">🧭 Chưa có dẫn đường nào đang chạy</div>
+            <div class="nav-sub" id="mapsLiveSubtext">Bật Google Maps dẫn đường — mỗi lần sắp rẽ, đồng hồ sẽ rung báo ngay.</div>
+          </div>
+          <div class="api-key-row">
+            <input id="mapsDestInput" type="text" placeholder="Nhập điểm đến (vd: Phòng gym, Công viên...)" />
+            <button id="openMapsBtn" class="btn btn-primary btn-sm" type="button">Đi tới</button>
+          </div>
+          <div class="chip-scroll" style="margin-top:8px; margin-bottom:6px;">
+            <button class="prompt-chip" type="button" data-maps-dest="Phòng gym gần đây">🏋 Phòng gym</button>
+            <button class="prompt-chip" type="button" data-maps-dest="Công viên gần đây">🌳 Công viên</button>
+            <button class="prompt-chip" type="button" data-maps-dest="Bệnh viện gần đây">🏥 Bệnh viện</button>
+          </div>
+          <button id="testMapsBtn" class="btn btn-outline btn-xs" style="width:100%;" type="button">📡 Gửi thử chỉ đường lên FB058</button>
         </div>
 
         <!-- Sync mode switcher -->
@@ -469,7 +554,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <span class="version-badge" id="appVersionLabel">v2.0.0 Native</span>
+            <span class="version-badge" id="appVersionLabel">v2.1.0 Native</span>
           </div>
           <button id="checkUpdateBtn" class="btn btn-outline btn-sm" style="width:100%; margin-top:8px;" type="button">🔄 Kiểm tra cập nhật ngay</button>
         </div>

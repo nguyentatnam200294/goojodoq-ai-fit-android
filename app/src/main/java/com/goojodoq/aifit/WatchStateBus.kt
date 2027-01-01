@@ -45,8 +45,21 @@ object WatchStateBus {
     var bpDia: Int = 0
     var measuringBp: Boolean = false
     var autoHrInterval: Int = 10
+    var hrAlertMax: Int = 170
     var forwardNotifications: Boolean = true
     var notifAccessEnabled: Boolean = false
+
+    // Live Music state (2-way Watch <-> Phone)
+    var musicTitle: String = ""
+    var musicArtist: String = ""
+    var musicPlaying: Boolean = false
+
+    // Live Google Maps Navigation state
+    var mapsNavEnabled: Boolean = true
+    var navActive: Boolean = false
+    var navInstruction: String = ""
+    var navSubtext: String = ""
+    var navUpdatedAt: String = ""
 
     private val scannedMap = LinkedHashMap<String, ScannedDevice>()
     private val logs = ArrayDeque<LogItem>()
@@ -103,8 +116,17 @@ object WatchStateBus {
             root.put("bpDia", bpDia)
             root.put("measuringBp", measuringBp)
             root.put("autoHrInterval", autoHrInterval)
+            root.put("hrAlertMax", hrAlertMax)
             root.put("forwardNotifications", forwardNotifications)
             root.put("notifAccessEnabled", notifAccessEnabled)
+            root.put("musicTitle", musicTitle)
+            root.put("musicArtist", musicArtist)
+            root.put("musicPlaying", musicPlaying)
+            root.put("mapsNavEnabled", mapsNavEnabled)
+            root.put("navActive", navActive)
+            root.put("navInstruction", navInstruction)
+            root.put("navSubtext", navSubtext)
+            root.put("navUpdatedAt", navUpdatedAt)
 
             val devArr = JSONArray()
             scannedMap.values.sortedByDescending { it.rssi }.take(20).forEach { d ->

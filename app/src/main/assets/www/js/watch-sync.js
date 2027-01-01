@@ -25,8 +25,17 @@
     distanceM: 0,
     calories: 0,
     autoHrInterval: 10,
+    hrAlertMax: 170,
     forwardNotifications: true,
     notifAccessEnabled: false,
+    musicTitle: '',
+    musicArtist: '',
+    musicPlaying: false,
+    mapsNavEnabled: true,
+    navActive: false,
+    navInstruction: '',
+    navSubtext: '',
+    navUpdatedAt: '',
     scannedDevices: [],
     listeners: new Set(),
     logListeners: new Set()
@@ -74,8 +83,17 @@
       state.bpDia = Number(s.bpDia) || 0;
       state.measuringBp = Boolean(s.measuringBp);
       state.autoHrInterval = typeof s.autoHrInterval === 'number' ? s.autoHrInterval : 10;
+      state.hrAlertMax = Number(s.hrAlertMax) || 170;
       state.forwardNotifications = Boolean(s.forwardNotifications);
       state.notifAccessEnabled = Boolean(s.notifAccessEnabled);
+      state.musicTitle = String(s.musicTitle || '');
+      state.musicArtist = String(s.musicArtist || '');
+      state.musicPlaying = Boolean(s.musicPlaying);
+      state.mapsNavEnabled = typeof s.mapsNavEnabled === 'boolean' ? s.mapsNavEnabled : true;
+      state.navActive = Boolean(s.navActive);
+      state.navInstruction = String(s.navInstruction || '');
+      state.navSubtext = String(s.navSubtext || '');
+      state.navUpdatedAt = String(s.navUpdatedAt || '');
       state.scannedDevices = Array.isArray(s.scannedDevices) ? s.scannedDevices : [];
       emit();
     } catch (e) {
@@ -119,8 +137,17 @@
       distanceM: state.distanceM,
       calories: state.calories,
       autoHrInterval: state.autoHrInterval,
+      hrAlertMax: state.hrAlertMax,
       forwardNotifications: state.forwardNotifications,
       notifAccessEnabled: state.notifAccessEnabled,
+      musicTitle: state.musicTitle,
+      musicArtist: state.musicArtist,
+      musicPlaying: state.musicPlaying,
+      mapsNavEnabled: state.mapsNavEnabled,
+      navActive: state.navActive,
+      navInstruction: state.navInstruction,
+      navSubtext: state.navSubtext,
+      navUpdatedAt: state.navUpdatedAt,
       scannedDevices: state.scannedDevices,
       isSecure: true,
       supportsBle: hasNative(),
@@ -255,6 +282,44 @@
     if (hasNative()) global.AndroidWatch.sendRawHex(String(hex || ''));
   }
 
+  function mediaControl(op) {
+    if (!hasNative()) return { ok: false, message: 'Cần app Android APK.' };
+    global.AndroidWatch.mediaControl(String(op || 'play_pause'));
+    return { ok: true };
+  }
+
+  function pushMusicToWatch(title, artist, playing) {
+    if (!hasNative()) return { ok: false, message: 'Cần app Android APK.' };
+    global.AndroidWatch.pushMusicToWatch(String(title || ''), String(artist || ''), Boolean(playing));
+    return { ok: true, message: 'Đã đẩy tên bài hát lên đồng hồ FB058!' };
+  }
+
+  function setMapsNavEnabled(enabled) {
+    if (hasNative()) global.AndroidWatch.setMapsNavEnabled(Boolean(enabled));
+  }
+
+  function setHrAlertMax(bpm) {
+    if (hasNative()) global.AndroidWatch.setHrAlertMax(Number(bpm) || 170);
+  }
+
+  function queryPastHeartRate() {
+    if (!hasNative()) return { ok: false, message: 'Cần app Android APK.' };
+    global.AndroidWatch.queryPastHeartRate();
+    return { ok: true, message: 'Đang đồng bộ lịch sử nhịp tim từ FB058...' };
+  }
+
+  function openGoogleMapsNav(destination) {
+    if (!hasNative()) return { ok: false, message: 'Cần app Android APK.' };
+    global.AndroidWatch.openGoogleMapsNav(String(destination || ''));
+    return { ok: true, message: 'Đang mở Google Maps dẫn đường...' };
+  }
+
+  function sendTestMapsDirection() {
+    if (!hasNative()) return { ok: false, message: 'Cần app Android APK.' };
+    global.AndroidWatch.sendTestMapsDirection();
+    return { ok: true, message: 'Đã gửi thử chỉ đường Google Maps lên FB058!' };
+  }
+
   async function requestNotificationPermission() {
     if (hasNative()) {
       global.AndroidWatch.requestPermissions();
@@ -330,6 +395,13 @@
     setAutoHrInterval: setAutoHrInterval,
     setGoalSteps: setGoalSteps,
     sendRawHex: sendRawHex,
+    mediaControl: mediaControl,
+    pushMusicToWatch: pushMusicToWatch,
+    setMapsNavEnabled: setMapsNavEnabled,
+    setHrAlertMax: setHrAlertMax,
+    queryPastHeartRate: queryPastHeartRate,
+    openGoogleMapsNav: openGoogleMapsNav,
+    sendTestMapsDirection: sendTestMapsDirection,
     requestNotificationPermission: requestNotificationPermission,
     pushToWatch: pushToWatch,
     syncTime: syncTime,

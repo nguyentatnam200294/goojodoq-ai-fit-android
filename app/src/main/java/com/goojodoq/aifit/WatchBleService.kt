@@ -23,11 +23,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.ParcelUuid
+import android.os.SystemClock
+import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import java.util.ArrayDeque
@@ -44,7 +47,9 @@ class WatchBleService : Service() {
         const val KEY_MAC = "saved_mac"
         const val KEY_NAME = "saved_name"
         const val KEY_AUTO_HR = "auto_hr_min"
+        const val KEY_HR_ALERT_MAX = "hr_alert_max"
         const val KEY_FORWARD_NOTIF = "forward_notif"
+        const val KEY_MAPS_NAV = "maps_nav_enabled"
         const val KEY_GOAL_STEPS = "goal_steps"
         const val DEFAULT_MAC = "AF:57:10:EA:15:F3"
 
@@ -65,6 +70,9 @@ class WatchBleService : Service() {
         const val ACTION_SET_AUTO_HR = "com.goojodoq.aifit.SET_AUTO_HR"
         const val ACTION_SET_GOAL_STEPS = "com.goojodoq.aifit.SET_GOAL_STEPS"
         const val ACTION_SEND_NOTIF = "com.goojodoq.aifit.SEND_NOTIF"
+        const val ACTION_SYNC_MUSIC_INFO = "com.goojodoq.aifit.SYNC_MUSIC_INFO"
+        const val ACTION_MEDIA_CONTROL = "com.goojodoq.aifit.MEDIA_CONTROL"
+        const val ACTION_QUERY_PAST_HR = "com.goojodoq.aifit.QUERY_PAST_HR"
         const val ACTION_SEND_RAW = "com.goojodoq.aifit.SEND_RAW"
 
         const val EXTRA_ALL_DEVICES = "all_devices"
@@ -74,6 +82,9 @@ class WatchBleService : Service() {
         const val EXTRA_STEPS = "steps"
         const val EXTRA_TITLE = "title"
         const val EXTRA_BODY = "body"
+        const val EXTRA_ARTIST = "artist"
+        const val EXTRA_PLAYING = "playing"
+        const val EXTRA_OP = "op"
         const val EXTRA_TYPE = "type"
         const val EXTRA_HEX = "hex"
 
@@ -238,6 +249,39 @@ class WatchBleService : Service() {
                 val nType = intent.getIntExtra(EXTRA_TYPE, MoyoungProtocol.NOTIFY_OTHER)
                 sendCommand(MoyoungProtocol.CMD_SEND_MESSAGE, MoyoungProtocol.notifyPayload(title, body, nType), "notify")
             }
+            ACTION_SYNC_MUSIC_INFO -> {
+                val title = intent.getStringExtra(EXTRA_TITLE) ?: ""
+                val artist = intent.getStringExtra(EXTRA_ARTIST) ?: ""
+                val playing = intent.getBooleanExtra(EXTRA_PLAYING, true)
+                WatchStateBus.musicTitle = title
+                WatchStateBus.musicArtist = artist
+                WatchStateBus.musicPlaying = playing
+                WatchStateBus.emitState()
+                if (title.isNotBlank()) {
+                    sendCommand(MoyoungProtocol.CMD_SET_MUSIC_INFO, MoyoungProtocol.musicInfoPayload(title, false), "music_title")
+                }
+                if (artist.isNotBlank()) {
+                    sendCommand(MoyoungProtocol.CMD_SET_MUSIC_INFO, MoyoungProtocol.musicInfoPayload(artist, true), "music_artist")
+                }
+                sendCommand(MoyoungProtocol.CMD_SET_MUSIC_STATE, MoyoungProtocol.musicStatePayload(playing), "music_state")
+            }
+            ACTION_MEDIA_CONTROL -> {
+                val opStr = intent.getStringExtra(EXTRA_OP) ?: "play_pause"
+                val opCode = when (opStr) {
+                    "next" -> MoyoungProtocol.OP_NEXT
+                    "prev" -> MoyoungProtocol.OP_PREV
+                    "vol_up" -> MoyoungProtocol.OP_VOL_UP
+                    "vol_down" -> MoyoungProtocol.OP_VOL_DOWN
+                    "play" -> MoyoungProtocol.OP_PLAY
+                    "pause" -> MoyoungProtocol.OP_PAUSE
+                    else -> MoyoungProtocol.OP_PLAY_PAUSE
+                }
+                handlePhoneMediaOperation(opCode)
+            }
+            ACTION_QUERY_PAST_HR -> {
+                sendCommand(MoyoungProtocol.CMD_QUERY_PAST_HR_1, MoyoungProtocol.pastHrQueryPayload(0), "query_past_hr")
+                WatchStateBus.addLog("info", "Đã yêu cầu đồng bộ lịch sử nhịp tim 5 phút/lần từ FB058.")
+            }
             ACTION_SEND_RAW -> {
                 val hex = intent.getStringExtra(EXTRA_HEX) ?: ""
                 val bytes = MoyoungProtocol.hexToBytes(hex)
@@ -257,7 +301,55 @@ class WatchBleService : Service() {
         WatchStateBus.deviceAddress = prefs.getString(KEY_MAC, DEFAULT_MAC) ?: DEFAULT_MAC
         WatchStateBus.deviceName = prefs.getString(KEY_NAME, "GOOJODOQ FB058") ?: "GOOJODOQ FB058"
         WatchStateBus.autoHrInterval = prefs.getInt(KEY_AUTO_HR, 10)
+        WatchStateBus.hrAlertMax = prefs.getInt(KEY_HR_ALERT_MAX, 170)
         WatchStateBus.forwardNotifications = prefs.getBoolean(KEY_FORWARD_NOTIF, true)
+        WatchStateBus.mapsNavEnabled = prefs.getBoolean(KEY_MAPS_NAV, true)
+    }
+
+    private fun handlePhoneMediaOperation(op: Int) {
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        fun sendMediaKey(keyCode: Int) {
+            val now = SystemClock.uptimeMillis()
+            am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+            am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
+        }
+        when (op) {
+            MoyoungProtocol.OP_PLAY_PAUSE -> {
+                sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                WatchStateBus.musicPlaying = !WatchStateBus.musicPlaying
+                WatchStateBus.addLog("ok", "Nhạc: Phát / Tạm dừng")
+            }
+            MoyoungProtocol.OP_PLAY -> {
+                sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
+                WatchStateBus.musicPlaying = true
+                WatchStateBus.addLog("ok", "Nhạc: Tiếp tục phát")
+            }
+            MoyoungProtocol.OP_PAUSE -> {
+                sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
+                WatchStateBus.musicPlaying = false
+                WatchStateBus.addLog("ok", "Nhạc: Tạm dừng")
+            }
+            MoyoungProtocol.OP_NEXT -> {
+                sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
+                WatchStateBus.addLog("ok", "Nhạc: Bài tiếp theo")
+            }
+            MoyoungProtocol.OP_PREV -> {
+                sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                WatchStateBus.addLog("ok", "Nhạc: Bài trước")
+            }
+            MoyoungProtocol.OP_VOL_UP -> {
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                WatchStateBus.addLog("ok", "Nhạc: Tăng âm lượng")
+            }
+            MoyoungProtocol.OP_VOL_DOWN -> {
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                WatchStateBus.addLog("ok", "Nhạc: Giảm âm lượng")
+            }
+        }
+        if (WatchStateBus.connected && (op == MoyoungProtocol.OP_PLAY_PAUSE || op == MoyoungProtocol.OP_PLAY || op == MoyoungProtocol.OP_PAUSE)) {
+            sendCommand(MoyoungProtocol.CMD_SET_MUSIC_STATE, MoyoungProtocol.musicStatePayload(WatchStateBus.musicPlaying), "music_state_sync")
+        }
+        WatchStateBus.emitState()
     }
 
     private fun getSavedMac(): String {
@@ -640,6 +732,10 @@ class WatchBleService : Service() {
                             WatchStateBus.heartRate = ev.bpm
                             WatchStateBus.measuringHr = false
                             WatchStateBus.addLog("ok", "Nhịp tim đo được: ${ev.bpm} BPM")
+                            if (ev.bpm > WatchStateBus.hrAlertMax) {
+                                WatchStateBus.addLog("warn", "Cảnh báo: Nhịp tim cao ${ev.bpm} BPM (> ${WatchStateBus.hrAlertMax})!")
+                                sendCommand(MoyoungProtocol.CMD_SEND_MESSAGE, MoyoungProtocol.notifyPayload("Cảnh báo tim", "Nhịp tim cao: ${ev.bpm} BPM! Hãy nghỉ ngơi.", MoyoungProtocol.NOTIFY_OTHER), "hr_alert")
+                            }
                         }
                         is MoyoungProtocol.WatchEvent.DynamicHeartRate -> {
                             if (ev.finished) {
@@ -648,18 +744,28 @@ class WatchBleService : Service() {
                             } else {
                                 WatchStateBus.heartRate = ev.bpm
                                 WatchStateBus.addLog("ok", "Nhịp tim lúc tập: ${ev.bpm} BPM")
+                                if (ev.bpm > WatchStateBus.hrAlertMax) {
+                                    sendCommand(MoyoungProtocol.CMD_SEND_MESSAGE, MoyoungProtocol.notifyPayload("Cảnh báo tim", "Tim cao ${ev.bpm} BPM! Giảm tốc nhé.", MoyoungProtocol.NOTIFY_OTHER), "dyn_hr_alert")
+                                }
                             }
                         }
                         is MoyoungProtocol.WatchEvent.SpO2 -> {
                             WatchStateBus.spo2 = ev.percent
                             WatchStateBus.measuringSpO2 = false
                             WatchStateBus.addLog("ok", "SpO₂ đo được: ${ev.percent}%")
+                            if (ev.percent < 94) {
+                                WatchStateBus.addLog("warn", "Cảnh báo: SpO₂ thấp ${ev.percent}%!")
+                                sendCommand(MoyoungProtocol.CMD_SEND_MESSAGE, MoyoungProtocol.notifyPayload("Cảnh báo SpO2", "Oxy máu thấp: ${ev.percent}%. Hít thở sâu!", MoyoungProtocol.NOTIFY_OTHER), "spo2_alert")
+                            }
                         }
                         is MoyoungProtocol.WatchEvent.BloodPressure -> {
                             WatchStateBus.bpSys = ev.systolic
                             WatchStateBus.bpDia = ev.diastolic
                             WatchStateBus.measuringBp = false
                             WatchStateBus.addLog("ok", "Huyết áp đo được: ${ev.systolic}/${ev.diastolic} mmHg")
+                        }
+                        is MoyoungProtocol.WatchEvent.PhoneOperation -> {
+                            handlePhoneMediaOperation(ev.op)
                         }
                         is MoyoungProtocol.WatchEvent.RawFrame -> {
                             WatchStateBus.addLog("info", "RX cmd=0x${"%02X".format(ev.cmd)} (${ev.payload.size}B): ${MoyoungProtocol.bytesToHex(ev.payload)}")

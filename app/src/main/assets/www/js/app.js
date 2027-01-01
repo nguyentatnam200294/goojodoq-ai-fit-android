@@ -1155,6 +1155,88 @@
     }
   }
 
+  // ==================== HR / SPO2 HISTORY CHARTS ====================
+  const HR_HIST_KEY = 'goojodoq_hr_history_v1';
+  const SPO2_HIST_KEY = 'goojodoq_spo2_history_v1';
+  let lastRecordedHr = 0;
+  let lastRecordedSpo2 = 0;
+
+  function loadMetricHistory(key) {
+    try {
+      const arr = JSON.parse(localStorage.getItem(key) || '[]');
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function pushMetricSample(key, val) {
+    const arr = loadMetricHistory(key);
+    arr.push({ v: val, t: Date.now() });
+    const trimmed = arr.slice(-24);
+    try { localStorage.setItem(key, JSON.stringify(trimmed)); } catch (e) { /* ignore */ }
+    return trimmed;
+  }
+
+  function renderSparklineSvg(svgEl, samples, colorHex, minFloor, maxCeil) {
+    if (!svgEl) return;
+    if (!samples.length) {
+      svgEl.innerHTML = '<line x1="0" y1="22" x2="200" y2="22" stroke="rgba(148,163,184,0.28)" stroke-dasharray="4 4" stroke-width="1.5" />';
+      return;
+    }
+    const vals = samples.map((s) => Number(s.v));
+    const minV = Math.min(minFloor, ...vals);
+    const maxV = Math.max(maxCeil, ...vals);
+    const span = Math.max(1, maxV - minV);
+    const stepX = vals.length > 1 ? (196 / (vals.length - 1)) : 0;
+    const pts = vals.map((v, idx) => {
+      const x = vals.length > 1 ? (2 + idx * stepX) : 100;
+      const y = 40 - ((v - minV) / span) * 34;
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    });
+    const lastPt = pts[pts.length - 1].split(',');
+    svgEl.innerHTML =
+      (vals.length > 1
+        ? '<polyline fill="none" stroke="' + colorHex + '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" points="' + pts.join(' ') + '" />'
+        : '') +
+      '<circle cx="' + lastPt[0] + '" cy="' + lastPt[1] + '" r="3.4" fill="' + colorHex + '" />';
+  }
+
+  function updateMetricChartsFromStatus(ws) {
+    if (ws.heartRate && ws.heartRate !== lastRecordedHr) {
+      lastRecordedHr = ws.heartRate;
+      pushMetricSample(HR_HIST_KEY, ws.heartRate);
+    }
+    if (ws.spo2 && ws.spo2 !== lastRecordedSpo2) {
+      lastRecordedSpo2 = ws.spo2;
+      pushMetricSample(SPO2_HIST_KEY, ws.spo2);
+    }
+
+    const hrArr = loadMetricHistory(HR_HIST_KEY);
+    renderSparklineSvg($('hrHistoryChart'), hrArr, '#fb7185', 55, 130);
+    if ($('hrStatsText')) {
+      if (hrArr.length) {
+        const hv = hrArr.map((x) => Number(x.v));
+        const avg = Math.round(hv.reduce((a, b) => a + b, 0) / hv.length);
+        $('hrStatsText').textContent = Math.min(...hv) + '–' + Math.max(...hv) + ' (TB ' + avg + ')';
+      } else {
+        $('hrStatsText').textContent = 'Chưa có số liệu';
+      }
+    }
+
+    const spArr = loadMetricHistory(SPO2_HIST_KEY);
+    renderSparklineSvg($('spo2HistoryChart'), spArr, '#38bdf8', 92, 100);
+    if ($('spo2StatsText')) {
+      if (spArr.length) {
+        const sv = spArr.map((x) => Number(x.v));
+        const avg = Math.round(sv.reduce((a, b) => a + b, 0) / sv.length);
+        $('spo2StatsText').textContent = Math.min(...sv) + '%–' + Math.max(...sv) + '% (TB ' + avg + '%)';
+      } else {
+        $('spo2StatsText').textContent = 'Chưa có số liệu';
+      }
+    }
+  }
+
   // ==================== WATCH TAB ====================
   function renderWatchTab() {
     const st = Store.getState();
@@ -1250,6 +1332,33 @@
         scanEl.classList.add('hidden');
         scanEl.innerHTML = '';
       }
+    }
+
+    // Live HR/SpO2 History Charts & Alert threshold
+    updateMetricChartsFromStatus(ws);
+    if ($('hrAlertMaxSelect')) {
+      $('hrAlertMaxSelect').value = String(ws.hrAlertMax || 170);
+    }
+
+    // 2-Way Music UI (Watch tab + Workout mini bar)
+    const trackTitle = ws.musicTitle || 'Chưa có bài hát đang phát';
+    const trackArtist = ws.musicArtist || 'Mở Spotify / YouTube Music / Zing MP3 để tự đồng bộ tên bài lên FB058';
+    if ($('musicTitleText')) $('musicTitleText').textContent = trackTitle;
+    if ($('musicArtistText')) $('musicArtistText').textContent = trackArtist;
+    if ($('musicStateBadge')) $('musicStateBadge').textContent = ws.musicTitle ? (ws.musicPlaying ? 'Đang phát' : 'Tạm dừng') : 'Sẵn sàng';
+    if ($('wkMusicLabel')) {
+      $('wkMusicLabel').textContent = ws.musicTitle ? ('🎵 ' + ws.musicTitle) : '🎵 Điều khiển nhạc';
+    }
+
+    // Google Maps Turn-by-Turn UI
+    if ($('mapsNavToggle')) $('mapsNavToggle').checked = ws.mapsNavEnabled !== false;
+    if ($('mapsLiveInstruction')) {
+      $('mapsLiveInstruction').textContent = ws.navInstruction || '🧭 Chưa có dẫn đường nào đang chạy';
+    }
+    if ($('mapsLiveSubtext')) {
+      $('mapsLiveSubtext').textContent = ws.navSubtext
+        ? (ws.navSubtext + (ws.navUpdatedAt ? ' • ' + ws.navUpdatedAt : ''))
+        : 'Bật Google Maps dẫn đường — mỗi lần sắp rẽ, đồng hồ sẽ rung báo ngay.';
     }
 
     // Live Fat-Burn Zone Bar on Workout tab
@@ -1365,11 +1474,11 @@
 
   async function checkAppUpdate(manual) {
     if (Watch.getStatus().nativeMode) {
-      if ($('appVersionLabel')) $('appVersionLabel').textContent = 'v2.0.0 Native';
+      if ($('appVersionLabel')) $('appVersionLabel').textContent = 'v2.1.0 Native';
       if ($('otaStatusText')) {
-        $('otaStatusText').textContent = 'Bản Native Android APK v2.0.0 — chạy nền 24/7 thay thế hoàn toàn Da Fit.';
+        $('otaStatusText').textContent = 'Bản Native Android APK v2.1.0 — Nhịp tim, SpO₂, Nhạc 2 chiều & Google Maps.';
       }
-      if (manual) showToast('Bạn đang dùng app Android gốc v2.0.0!');
+      if (manual) showToast('Bạn đang dùng app Android gốc v2.1.0!');
       return;
     }
     if (location.protocol === 'file:') {
@@ -1730,6 +1839,61 @@
     $('forwardNotifToggle').addEventListener('change', (e) => {
       Watch.setForwardNotifications(e.target.checked);
       showToast(e.target.checked ? 'Đã bật chuyển tiếp Zalo / SMS / Cuộc gọi!' : 'Đã tạm tắt chuyển tiếp thông báo.');
+    });
+
+    // HR History & Alert controls
+    $('queryPastHrBtn').addEventListener('click', () => {
+      const res = Watch.queryPastHeartRate();
+      showToast(res.message);
+    });
+    $('hrAlertMaxSelect').addEventListener('change', (e) => {
+      const bpm = parseInt(e.target.value, 10) || 170;
+      Watch.setHrAlertMax(bpm);
+      showToast('Đã đặt cảnh báo khi nhịp tim > ' + bpm + ' BPM!');
+    });
+
+    // 2-Way Music Controls (Watch tab + Workout mini bar)
+    const runMedia = (op, label) => {
+      const res = Watch.mediaControl(op);
+      if (res && res.ok === false) showToast(res.message);
+      else if (label) showToast('🎵 ' + label, 1600);
+    };
+    $('musicPrevBtn').addEventListener('click', () => runMedia('prev', 'Bài trước'));
+    $('musicPlayPauseBtn').addEventListener('click', () => runMedia('play_pause', 'Phát / Tạm dừng'));
+    $('musicNextBtn').addEventListener('click', () => runMedia('next', 'Bài tiếp theo'));
+    $('musicVolDownBtn').addEventListener('click', () => runMedia('vol_down', 'Giảm âm lượng'));
+    $('musicVolUpBtn').addEventListener('click', () => runMedia('vol_up', 'Tăng âm lượng'));
+    $('wkPrevTrackBtn').addEventListener('click', () => runMedia('prev', 'Bài trước'));
+    $('wkPlayPauseBtn').addEventListener('click', () => runMedia('play_pause', 'Phát / Tạm dừng'));
+    $('wkNextTrackBtn').addEventListener('click', () => runMedia('next', 'Bài tiếp theo'));
+    $('pushMusicBtn').addEventListener('click', () => {
+      const ws = Watch.getStatus();
+      const t = ws.musicTitle || 'Đang phát nhạc';
+      const a = ws.musicArtist || 'GOOJODOQ AI Fit';
+      const res = Watch.pushMusicToWatch(t, a, ws.musicPlaying);
+      showToast(res.message);
+    });
+
+    // Google Maps Turn-by-Turn controls
+    $('mapsNavToggle').addEventListener('change', (e) => {
+      Watch.setMapsNavEnabled(e.target.checked);
+      showToast(e.target.checked ? 'Đã bật tự đẩy chỉ đường Google Maps lên FB058!' : 'Đã tắt chuyển tiếp Google Maps.');
+    });
+    $('openMapsBtn').addEventListener('click', () => {
+      const dest = ($('mapsDestInput').value || '').trim() || 'Phòng gym gần đây';
+      const res = Watch.openGoogleMapsNav(dest);
+      showToast(res.message);
+    });
+    document.querySelectorAll('[data-maps-dest]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        $('mapsDestInput').value = chip.dataset.mapsDest;
+        const res = Watch.openGoogleMapsNav(chip.dataset.mapsDest);
+        showToast(res.message);
+      });
+    });
+    $('testMapsBtn').addEventListener('click', () => {
+      const res = Watch.sendTestMapsDirection();
+      showToast(res.message);
     });
 
     $('toggleLogsBtn').addEventListener('click', () => {

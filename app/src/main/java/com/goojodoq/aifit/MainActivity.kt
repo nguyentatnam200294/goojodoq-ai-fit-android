@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -264,6 +265,82 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         fun sendRawHex(hex: String) {
             WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SEND_RAW) {
                 putExtra(WatchBleService.EXTRA_HEX, hex)
+            }
+        }
+
+        @JavascriptInterface
+        fun mediaControl(op: String) {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_MEDIA_CONTROL) {
+                putExtra(WatchBleService.EXTRA_OP, op)
+            }
+        }
+
+        @JavascriptInterface
+        fun pushMusicToWatch(title: String, artist: String, playing: Boolean) {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SYNC_MUSIC_INFO) {
+                putExtra(WatchBleService.EXTRA_TITLE, title)
+                putExtra(WatchBleService.EXTRA_ARTIST, artist)
+                putExtra(WatchBleService.EXTRA_PLAYING, playing)
+            }
+        }
+
+        @JavascriptInterface
+        fun setMapsNavEnabled(enabled: Boolean) {
+            getSharedPreferences(WatchBleService.PREFS_NAME, MODE_PRIVATE).edit()
+                .putBoolean(WatchBleService.KEY_MAPS_NAV, enabled)
+                .apply()
+            WatchStateBus.mapsNavEnabled = enabled
+            WatchStateBus.emitState()
+        }
+
+        @JavascriptInterface
+        fun setHrAlertMax(bpm: Int) {
+            val safe = bpm.coerceIn(130, 210)
+            getSharedPreferences(WatchBleService.PREFS_NAME, MODE_PRIVATE).edit()
+                .putInt(WatchBleService.KEY_HR_ALERT_MAX, safe)
+                .apply()
+            WatchStateBus.hrAlertMax = safe
+            WatchStateBus.emitState()
+        }
+
+        @JavascriptInterface
+        fun queryPastHeartRate() {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_QUERY_PAST_HR)
+        }
+
+        @JavascriptInterface
+        fun openGoogleMapsNav(destination: String) {
+            runOnUiThread {
+                val dest = destination.trim().ifEmpty { "Phòng gym gần đây" }
+                try {
+                    val navUri = Uri.parse("google.navigation:q=" + Uri.encode(dest))
+                    val intent = Intent(Intent.ACTION_VIEW, navUri).apply {
+                        setPackage("com.google.android.apps.maps")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    val webUri = Uri.parse("https://www.google.com/maps/dir/?api=1&destination=" + Uri.encode(dest))
+                    startActivity(Intent(Intent.ACTION_VIEW, webUri).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    })
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun sendTestMapsDirection() {
+            val instr = "➡ Rẽ phải 150m"
+            val sub = "Đường Láng • Còn 4 phút"
+            WatchStateBus.navActive = true
+            WatchStateBus.navInstruction = instr
+            WatchStateBus.navSubtext = sub
+            WatchStateBus.navUpdatedAt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+            WatchStateBus.emitState()
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SEND_NOTIF) {
+                putExtra(WatchBleService.EXTRA_TITLE, "Maps")
+                putExtra(WatchBleService.EXTRA_BODY, "$instr\n$sub")
+                putExtra(WatchBleService.EXTRA_TYPE, MoyoungProtocol.NOTIFY_OTHER)
             }
         }
     }
