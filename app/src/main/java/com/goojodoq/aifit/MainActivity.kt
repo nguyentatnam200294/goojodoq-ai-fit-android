@@ -8,10 +8,15 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.text.TextUtils
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -22,7 +27,16 @@ import org.json.JSONObject
 
 class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
 
+    companion object {
+        const val LIVE_UI_URL = "https://nguyentatnam200294.github.io/goojodoq-ai-fit-android/index.html"
+        const val LOCAL_UI_URL = "file:///android_asset/www/index.html"
+        const val LIVE_UI_HOST = "nguyentatnam200294.github.io"
+    }
+
     private lateinit var webView: WebView
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var fellBackToLocal = false
+    private var didAutoCheckUpdate = false
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -52,10 +66,46 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
             settings.cacheMode = WebSettings.LOAD_DEFAULT
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val uri = request?.url ?: return false
+                    val scheme = uri.scheme?.lowercase() ?: ""
+                    val host = uri.host?.lowercase() ?: ""
+                    if (scheme == "file" || (scheme == "https" && host == LIVE_UI_HOST)) {
+                        return false
+                    }
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } catch (_: Exception) {
+                        // ignore
+                    }
+                    return true
+                }
+
+                override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true && !fellBackToLocal && request.url.toString().startsWith("https://")) {
+                        fellBackToLocal = true
+                        view?.loadUrl(LOCAL_UI_URL)
+                    }
+                }
+
+                override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
+                    super.onReceivedHttpError(view, request, errorResponse)
+                    val code = errorResponse?.statusCode ?: 200
+                    if (request?.isForMainFrame == true && code >= 400 && !fellBackToLocal && request.url.toString().startsWith("https://")) {
+                        fellBackToLocal = true
+                        view?.loadUrl(LOCAL_UI_URL)
+                    }
+                }
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     refreshNotifAccessFlag()
                     onStateChanged(WatchStateBus.toJsonString())
+                    if (!didAutoCheckUpdate) {
+                        didAutoCheckUpdate = true
+                        mainHandler.postDelayed({ triggerApkUpdateCheck() }, 3000L)
+                    }
                 }
             }
             addJavascriptInterface(AndroidWatchBridge(), "AndroidWatch")
@@ -65,7 +115,7 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
 
         requestNeededPermissions()
         WatchBleService.dispatch(this, WatchBleService.ACTION_START)
-        webView.loadUrl("file:///android_asset/www/index.html")
+        webView.loadUrl(LIVE_UI_URL)
     }
 
     override fun onResume() {
@@ -75,9 +125,30 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null)
         WatchStateBus.setListener(null)
         webView.destroy()
         super.onDestroy()
+    }
+
+    private fun getInstalledVersionName(): String {
+        return try {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "2.2.0"
+        } catch (_: Exception) {
+            "2.2.0"
+        }
+    }
+
+    private fun triggerApkUpdateCheck() {
+        AppUpdater.checkForUpdate(this, getInstalledVersionName()) { json ->
+            val quoted = JSONObject.quote(json)
+            runOnUiThread {
+                if (::webView.isInitialized) {
+                    webView.evaluateJavascript("if(window.onNativeApkUpdate){window.onNativeApkUpdate($quoted);}", null)
+                }
+            }
+        }
     }
 
     override fun onStateChanged(json: String) {
@@ -141,6 +212,46 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
     inner class AndroidWatchBridge {
         @JavascriptInterface
         fun isNative(): Boolean = true
+
+        @JavascriptInterface
+        fun getAppVersionName(): String = getInstalledVersionName()
+
+        @JavascriptInterface
+        fun checkApkUpdate() {
+            triggerApkUpdateCheck()
+        }
+
+        @JavascriptInterface
+        fun installApkUpdate(downloadUrl: String) {
+            AppUpdater.downloadAndInstall(
+                activity = this@MainActivity,
+                downloadUrl = downloadUrl,
+                onProgress = { pct ->
+                    runOnUiThread {
+                        if (::webView.isInitialized) {
+                            webView.evaluateJavascript("if(window.onNativeApkProgress){window.onNativeApkProgress($pct);}", null)
+                        }
+                    }
+                },
+                onStatus = { msg ->
+                    val quoted = JSONObject.quote(msg)
+                    runOnUiThread {
+                        if (::webView.isInitialized) {
+                            webView.evaluateJavascript("if(window.onNativeApkInstallStatus){window.onNativeApkInstallStatus($quoted);}", null)
+                        }
+                    }
+                }
+            )
+        }
+
+        @JavascriptInterface
+        fun reloadLiveUi() {
+            runOnUiThread {
+                fellBackToLocal = false
+                webView.clearCache(true)
+                webView.loadUrl(LIVE_UI_URL + "?t=" + System.currentTimeMillis())
+            }
+        }
 
         @JavascriptInterface
         fun getStateJson(): String {

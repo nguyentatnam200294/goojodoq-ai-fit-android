@@ -1,14 +1,39 @@
-name: Build GOOJODOQ AI Fit APK
+name: Build GOOJODOQ AI Fit APK & Live UI
 
 on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
 jobs:
+  deploy-web-ota:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Live UI (app/src/main/assets/www)
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/src/main/assets/www
+
+      - name: Deploy to GitHub Pages (Instant 0-Tap OTA UI)
+        id: deployment
+        uses: actions/deploy-pages@v4
+
   build-apk:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -25,22 +50,30 @@ jobs:
           gradle-version: '8.7'
           validate-wrappers: false
 
+      - name: Check persistent signing keystore secret
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Missing GitHub Secret ANDROID_KEYSTORE_B64! Add it under Settings -> Secrets and variables -> Actions so every APK keeps the exact same signature for in-place updates."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > release.p12
+          ls -lh release.p12
+
+      - name: Read versionName from app/build.gradle.kts
+        id: meta
+        run: |
+          VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "Building version: v$VER"
+
       - name: Build Unsigned Release APK
         run: gradle assembleRelease --stacktrace --no-daemon
 
-      - name: Generate Release Keystore, Zipalign, Sign (v1/v2/v3) & Verify
+      - name: Zipalign, Sign with Persistent Keystore (v1/v2/v3) & Verify
         run: |
           set -e
-          keytool -genkeypair -v \
-            -keystore release.jks \
-            -alias goojodoq \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -storepass "GoojodoqFit2027" \
-            -keypass "GoojodoqFit2027" \
-            -dname "CN=GOOJODOQ AI Fit, O=Personal, C=VN"
-
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           echo "Using build-tools: $BT"
 
@@ -49,10 +82,9 @@ jobs:
             app-aligned.apk
 
           "$BT/apksigner" sign \
-            --ks release.jks \
-            --ks-key-alias goojodoq \
+            --ks release.p12 \
+            --ks-type PKCS12 \
             --ks-pass "pass:GoojodoqFit2027" \
-            --key-pass "pass:GoojodoqFit2027" \
             --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
@@ -68,3 +100,16 @@ jobs:
           name: GOOJODOQ-AI-Fit-APK
           path: GOOJODOQ-AI-Fit.apk
           retention-days: 30
+
+      - name: Publish GitHub Release for In-App 1-Tap APK Updater
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${{ steps.meta.outputs.version }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" GOOJODOQ-AI-Fit.apk --clobber
+          else
+            gh release create "$TAG" GOOJODOQ-AI-Fit.apk \
+              --title "GOOJODOQ AI Fit $TAG" \
+              --notes "Ban cap nhat tu dong $TAG (ky so co dinh — cai de giu nguyen 100% du lieu!)."
+          fi

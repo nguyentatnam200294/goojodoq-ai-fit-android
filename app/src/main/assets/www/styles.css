@@ -2008,3 +2008,48 @@ button, input, select {
   color: #93c5fd;
   margin-top: 2px;
 }
+
+.apk-update-banner {
+  margin: 10px 14px 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(20, 184, 166, 0.22), rgba(14, 165, 233, 0.18));
+  border: 1px solid rgba(45, 212, 191, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.apk-update-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.apk-update-text strong {
+  display: block;
+  font-size: 0.8rem;
+  color: #ecfeff;
+}
+
+.apk-update-text span {
+  display: block;
+  font-size: 0.71rem;
+  color: #cbd5e1;
+  margin-top: 1px;
+}
+
+.apk-progress-wrap {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.apk-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--teal-bright), var(--lime));
+  transition: width 0.2s ease;
+}

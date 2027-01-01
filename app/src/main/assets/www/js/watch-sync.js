@@ -367,6 +367,66 @@
     return { ok: false, message: 'Hãy kết nối BLE với FB058 trước.' };
   }
 
+  // In-app APK updater callbacks from Kotlin MainActivity
+  const apkUpdateListeners = new Set();
+  const apkProgressListeners = new Set();
+  const apkStatusListeners = new Set();
+
+  global.onNativeApkUpdate = function (rawJson) {
+    try {
+      const info = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+      apkUpdateListeners.forEach((fn) => { try { fn(info); } catch (e) { /* ignore */ } });
+    } catch (e) { /* ignore */ }
+  };
+  global.onNativeApkProgress = function (pct) {
+    apkProgressListeners.forEach((fn) => { try { fn(Number(pct) || 0); } catch (e) { /* ignore */ } });
+  };
+  global.onNativeApkInstallStatus = function (msg) {
+    apkStatusListeners.forEach((fn) => { try { fn(String(msg || '')); } catch (e) { /* ignore */ } });
+  };
+
+  function getAppVersionName() {
+    if (hasNative()) return global.AndroidWatch.getAppVersionName();
+    return '2.2.0';
+  }
+
+  function checkApkUpdate() {
+    if (hasNative()) {
+      global.AndroidWatch.checkApkUpdate();
+      return { ok: true };
+    }
+    return { ok: false };
+  }
+
+  function installApkUpdate(downloadUrl) {
+    if (hasNative() && downloadUrl) {
+      global.AndroidWatch.installApkUpdate(String(downloadUrl));
+      return { ok: true };
+    }
+    return { ok: false };
+  }
+
+  function reloadLiveUi() {
+    if (hasNative()) {
+      global.AndroidWatch.reloadLiveUi();
+    } else {
+      location.reload();
+    }
+  }
+
+  function onApkUpdate(fn) {
+    apkUpdateListeners.add(fn);
+    return () => apkUpdateListeners.delete(fn);
+  }
+  function onApkProgress(fn) {
+    apkProgressListeners.add(fn);
+    return () => apkProgressListeners.delete(fn);
+  }
+  function onApkStatus(fn) {
+    apkStatusListeners.add(fn);
+    return () => apkStatusListeners.delete(fn);
+  }
+
   // Hydrate initial native snapshot if available
   if (hasNative()) {
     try {
@@ -406,6 +466,13 @@
     pushToWatch: pushToWatch,
     syncTime: syncTime,
     findWatch: findWatch,
+    getAppVersionName: getAppVersionName,
+    checkApkUpdate: checkApkUpdate,
+    installApkUpdate: installApkUpdate,
+    reloadLiveUi: reloadLiveUi,
+    onApkUpdate: onApkUpdate,
+    onApkProgress: onApkProgress,
+    onApkStatus: onApkStatus,
     updateWatchScreen: updateWatchScreen,
     supportsWebBluetooth: () => hasNative(),
     supportsNotifications: () => hasNative(),

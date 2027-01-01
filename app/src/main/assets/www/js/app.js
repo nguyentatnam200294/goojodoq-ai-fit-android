@@ -1474,11 +1474,13 @@
 
   async function checkAppUpdate(manual) {
     if (Watch.getStatus().nativeMode) {
-      if ($('appVersionLabel')) $('appVersionLabel').textContent = 'v2.1.0 Native';
+      const curVer = Watch.getAppVersionName ? Watch.getAppVersionName() : '2.2.0';
+      if ($('appVersionLabel')) $('appVersionLabel').textContent = 'v' + curVer;
       if ($('otaStatusText')) {
-        $('otaStatusText').textContent = 'Bản Native Android APK v2.1.0 — Nhịp tim, SpO₂, Nhạc 2 chiều & Google Maps.';
+        $('otaStatusText').textContent = 'Giao diện tự cập nhật trực tuyến • Bản APK: v' + curVer;
       }
-      if (manual) showToast('Bạn đang dùng app Android gốc v2.1.0!');
+      if (Watch.checkApkUpdate) Watch.checkApkUpdate();
+      if (manual) showToast('Đang kiểm tra bản cập nhật APK & giao diện mới...');
       return;
     }
     if (location.protocol === 'file:') {
@@ -1796,6 +1798,62 @@
     });
 
     $('checkUpdateBtn').addEventListener('click', () => checkAppUpdate(true));
+    $('reloadLiveUiBtn').addEventListener('click', () => {
+      showToast('⚡ Đang tải giao diện mới nhất từ GitHub Pages...');
+      if (Watch.reloadLiveUi) Watch.reloadLiveUi();
+      else location.reload();
+    });
+
+    // In-App 1-Tap APK Self-Updater events
+    let pendingApkDownloadUrl = '';
+    $('installApkBannerBtn').addEventListener('click', () => {
+      if (!pendingApkDownloadUrl) return;
+      $('apkProgressWrap').classList.remove('hidden');
+      $('installApkBannerBtn').disabled = true;
+      $('installApkBannerBtn').textContent = 'Đang tải...';
+      Watch.installApkUpdate(pendingApkDownloadUrl);
+    });
+    if (Watch.onApkUpdate) {
+      Watch.onApkUpdate((info) => {
+        if (!info) return;
+        if (info.currentVersion && $('appVersionLabel')) {
+          $('appVersionLabel').textContent = 'v' + info.currentVersion;
+        }
+        if (info.hasUpdate && info.downloadUrl) {
+          pendingApkDownloadUrl = info.downloadUrl;
+          $('apkUpdateTitle').textContent = '🚀 Có bản APK mới v' + info.latestVersion + '!';
+          $('apkUpdateSub').textContent = 'Cập nhật 1 chạm ngay trong app (giữ nguyên dữ liệu).';
+          $('installApkBannerBtn').disabled = false;
+          $('installApkBannerBtn').textContent = 'Cập nhật';
+          $('apkUpdateBanner').classList.remove('hidden');
+          if ($('otaStatusText')) {
+            $('otaStatusText').textContent = 'Phát hiện bản APK mới v' + info.latestVersion + ' — bấm Cập nhật ở đầu trang!';
+          }
+          showToast('🚀 Có bản mới v' + info.latestVersion + '! Bấm Cập nhật ở đầu trang.', 4000);
+        } else if ($('otaStatusText') && !info.error) {
+          $('otaStatusText').textContent = 'Đang dùng bản mới nhất v' + (info.currentVersion || '2.2.0') + ' (Tự cập nhật Bật)';
+        }
+      });
+    }
+    if (Watch.onApkProgress) {
+      Watch.onApkProgress((pct) => {
+        $('apkProgressWrap').classList.remove('hidden');
+        $('apkDownloadProgress').style.width = pct + '%';
+        $('installApkBannerBtn').textContent = pct + '%';
+      });
+    }
+    if (Watch.onApkStatus) {
+      Watch.onApkStatus((msg) => {
+        if (msg) {
+          $('apkUpdateSub').textContent = msg;
+          showToast(msg, 3500);
+        }
+        if (msg && msg.indexOf('Lỗi') === 0) {
+          $('installApkBannerBtn').disabled = false;
+          $('installApkBannerBtn').textContent = 'Thử lại';
+        }
+      });
+    }
 
     // Native Live Sensor controls
     $('measureHrBtn').addEventListener('click', () => {

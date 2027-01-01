@@ -76,6 +76,18 @@
       </button>
     </nav>
 
+    <!-- In-App APK Self-Update Banner (auto shown when newer GitHub Release exists) -->
+    <div id="apkUpdateBanner" class="apk-update-banner hidden" role="status">
+      <div class="apk-update-text">
+        <strong id="apkUpdateTitle">🚀 Đã có bản cập nhật mới!</strong>
+        <span id="apkUpdateSub">Cập nhật ngay giữ nguyên 100% dữ liệu.</span>
+        <div id="apkProgressWrap" class="apk-progress-wrap hidden">
+          <div id="apkDownloadProgress" class="apk-progress-fill" style="width:0%"></div>
+        </div>
+      </div>
+      <button id="installApkBannerBtn" class="btn btn-primary btn-xs" type="button">Cập nhật</button>
+    </div>
+
     <!-- File:// or Info Notice Banner -->
     <div id="envNoticeBanner" class="env-banner hidden" role="status">
       <span id="envNoticeText"></span>
@@ -554,9 +566,12 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <span class="version-badge" id="appVersionLabel">v2.1.0 Native</span>
+            <span class="version-badge" id="appVersionLabel">v2.2.0 Native</span>
           </div>
-          <button id="checkUpdateBtn" class="btn btn-outline btn-sm" style="width:100%; margin-top:8px;" type="button">🔄 Kiểm tra cập nhật ngay</button>
+          <div class="wf-actions-row" style="margin-top:8px;">
+            <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>
+            <button id="reloadLiveUiBtn" class="btn btn-ai btn-sm" type="button">⚡ Tải giao diện mới</button>
+          </div>
         </div>
 
         <!-- 3-step setup guide -->
