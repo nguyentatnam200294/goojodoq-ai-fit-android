@@ -80,6 +80,18 @@ object WatchStateBus {
     var waterIntervalMin: Int = 0
     var alarmsJson: String = "[{\"id\":0,\"enabled\":false,\"hour\":6,\"minute\":30,\"label\":\"Dậy sớm\"},{\"id\":1,\"enabled\":false,\"hour\":18,\"minute\":0,\"label\":\"Tập luyện\"},{\"id\":2,\"enabled\":false,\"hour\":23,\"minute\":0,\"label\":\"Đi ngủ\"}]"
 
+    // Auto-detect Walking / Running session (v2.3.1)
+    var autoWalkEnabled: Boolean = true
+    var walkActive: Boolean = false
+    var walkType: String = "walk"
+    var walkSteps: Int = 0
+    var walkDistanceM: Int = 0
+    var walkCalories: Int = 0
+    var walkDurationSec: Int = 0
+    var walkCadenceSpm: Int = 0
+    var walkAvgHr: Int = 0
+    var walkHistoryJson: String = "[]"
+
     private val scannedMap = LinkedHashMap<String, ScannedDevice>()
     private val logs = ArrayDeque<LogItem>()
     private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
@@ -163,6 +175,16 @@ object WatchStateBus {
             root.put("goalSteps", goalSteps)
             root.put("waterIntervalMin", waterIntervalMin)
             root.put("alarmsJson", alarmsJson)
+            root.put("autoWalkEnabled", autoWalkEnabled)
+            root.put("walkActive", walkActive)
+            root.put("walkType", walkType)
+            root.put("walkSteps", walkSteps)
+            root.put("walkDistanceM", walkDistanceM)
+            root.put("walkCalories", walkCalories)
+            root.put("walkDurationSec", walkDurationSec)
+            root.put("walkCadenceSpm", walkCadenceSpm)
+            root.put("walkAvgHr", walkAvgHr)
+            root.put("walkHistoryJson", walkHistoryJson)
 
             val devArr = JSONArray()
             scannedMap.values.sortedByDescending { it.rssi }.take(20).forEach { d ->

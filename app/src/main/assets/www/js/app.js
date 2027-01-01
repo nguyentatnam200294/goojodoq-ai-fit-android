@@ -1450,6 +1450,50 @@
       $('waterReminderSelect').value = String(ws.waterIntervalMin || 0);
     }
 
+    // Auto-Detect Walking / Running UI
+    if ($('autoWalkToggle')) {
+      $('autoWalkToggle').checked = ws.autoWalkEnabled !== false;
+    }
+    if ($('walkStatusBox')) {
+      $('walkStatusBox').classList.toggle('active', Boolean(ws.walkActive));
+    }
+    if ($('walkLiveTitle')) {
+      if (ws.walkActive) {
+        const icon = ws.walkType === 'run' ? '🏃 Đang chạy bộ' : '🚶 Đang đi bộ';
+        $('walkLiveTitle').textContent = icon + ' • ' + formatClock(ws.walkDurationSec || 0);
+      } else {
+        $('walkLiveTitle').textContent = ws.autoWalkEnabled !== false ? 'Sẵn sàng tự nhận diện đi bộ / chạy bộ' : 'Đang tắt tự nhận diện';
+      }
+    }
+    if ($('walkLiveStats')) {
+      if (ws.walkActive) {
+        const hrPart = ws.walkAvgHr ? (' • ♥ TB ' + ws.walkAvgHr + ' BPM') : '';
+        const spmPart = ws.walkCadenceSpm ? (' • ' + ws.walkCadenceSpm + ' bước/p') : '';
+        $('walkLiveStats').textContent = Number(ws.walkSteps || 0).toLocaleString('vi-VN') + ' bước • ' + (ws.walkDistanceM || 0) + 'm • ~' + (ws.walkCalories || 0) + ' kcal' + spmPart + hrPart;
+      } else {
+        $('walkLiveStats').textContent = 'Đi bộ liên tục ~90s (≥45 bước/phút) app sẽ tự ghi buổi tập & tự đo tim.';
+      }
+    }
+    if ($('startStopWalkBtn')) {
+      $('startStopWalkBtn').textContent = ws.walkActive ? '⏹ Kết thúc & Tổng kết lên FB058' : '▶ Ghi đi bộ ngay';
+      $('startStopWalkBtn').classList.toggle('btn-danger', Boolean(ws.walkActive));
+      $('startStopWalkBtn').classList.toggle('btn-primary', !ws.walkActive);
+    }
+    const walkHistEl = $('walkHistoryList');
+    if (walkHistEl) {
+      const list = Array.isArray(ws.walkHistory) ? ws.walkHistory.slice(0, 5) : [];
+      walkHistEl.innerHTML = list.map((w) => {
+        const label = w.type === 'run' ? '🏃 Chạy bộ' : '🚶 Đi bộ';
+        const hrTxt = w.avgHr ? (' • ♥' + w.avgHr) : '';
+        return (
+          '<div class="walk-hist-item">' +
+            '<span><strong>' + label + ' ' + (w.durationMin || 1) + 'p</strong> • ' + escapeHtml(w.time || '') + '</span>' +
+            '<span>' + Number(w.steps || 0).toLocaleString('vi-VN') + 'b • ' + (w.calories || 0) + 'kcal' + hrTxt + '</span>' +
+          '</div>'
+        );
+      }).join('');
+    }
+
     // Live Fat-Burn Zone Bar on Workout tab
     const zoneBar = $('fatBurnZoneBar');
     const zoneTxt = $('fatBurnZoneText');
@@ -2125,6 +2169,17 @@
       const min = parseInt(e.target.value, 10) || 0;
       Watch.setWaterReminder(min);
       showToast(min > 0 ? ('💧 Đã bật nhắc uống nước mỗi ' + min + ' phút (7h–21h)!') : 'Đã tắt nhắc uống nước.');
+    });
+
+    // Auto-Detect Walking / Running controls
+    $('autoWalkToggle').addEventListener('change', (e) => {
+      Watch.setAutoWalkEnabled(e.target.checked);
+      showToast(e.target.checked ? '🚶 Đã bật tự phát hiện đi bộ / chạy bộ!' : 'Đã tắt tự phát hiện đi bộ.');
+    });
+    $('startStopWalkBtn').addEventListener('click', () => {
+      const ws = Watch.getStatus();
+      const res = ws.walkActive ? Watch.stopWalkSession() : Watch.startWalkSession();
+      showToast(res.message);
     });
 
     $('toggleLogsBtn').addEventListener('click', () => {

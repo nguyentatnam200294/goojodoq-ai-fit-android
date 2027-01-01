@@ -478,6 +478,23 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         }
 
         @JavascriptInterface
+        fun setAutoWalkEnabled(enabled: Boolean) {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SET_AUTO_WALK) {
+                putExtra(WatchBleService.EXTRA_ENABLED, enabled)
+            }
+        }
+
+        @JavascriptInterface
+        fun startWalkSession() {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_START_WALK)
+        }
+
+        @JavascriptInterface
+        fun stopWalkSession() {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_STOP_WALK)
+        }
+
+        @JavascriptInterface
         fun openGoogleMapsNav(destination: String) {
             runOnUiThread {
                 val dest = destination.trim().ifEmpty { "Phòng gym gần đây" }

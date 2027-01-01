@@ -2121,3 +2121,39 @@ button, input, select {
   align-items: center;
   gap: 8px;
 }
+
+.walk-live-box {
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(52, 211, 153, 0.25);
+  border-radius: 12px;
+  padding: 9px 11px;
+  margin-top: 6px;
+}
+
+.walk-live-box.active {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(52, 211, 153, 0.7);
+}
+
+.walk-hist-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.walk-hist-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.72rem;
+  color: var(--muted);
+  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px 9px;
+}
+
+.walk-hist-item strong {
+  color: var(--text);
+}

@@ -57,6 +57,16 @@
       { id: 1, enabled: false, hour: 18, minute: 0, label: 'Tập luyện' },
       { id: 2, enabled: false, hour: 23, minute: 0, label: 'Đi ngủ' }
     ],
+    autoWalkEnabled: true,
+    walkActive: false,
+    walkType: 'walk',
+    walkSteps: 0,
+    walkDistanceM: 0,
+    walkCalories: 0,
+    walkDurationSec: 0,
+    walkCadenceSpm: 0,
+    walkAvgHr: 0,
+    walkHistory: [],
     scannedDevices: [],
     listeners: new Set(),
     logListeners: new Set()
@@ -139,6 +149,21 @@
           }
         } catch (e) { /* ignore */ }
       }
+      state.autoWalkEnabled = typeof s.autoWalkEnabled === 'boolean' ? s.autoWalkEnabled : true;
+      state.walkActive = Boolean(s.walkActive);
+      state.walkType = String(s.walkType || 'walk');
+      state.walkSteps = Number(s.walkSteps) || 0;
+      state.walkDistanceM = Number(s.walkDistanceM) || 0;
+      state.walkCalories = Number(s.walkCalories) || 0;
+      state.walkDurationSec = Number(s.walkDurationSec) || 0;
+      state.walkCadenceSpm = Number(s.walkCadenceSpm) || 0;
+      state.walkAvgHr = Number(s.walkAvgHr) || 0;
+      if (s.walkHistoryJson) {
+        try {
+          const parsedWalk = JSON.parse(s.walkHistoryJson);
+          if (Array.isArray(parsedWalk)) state.walkHistory = parsedWalk;
+        } catch (e) { /* ignore */ }
+      }
       state.scannedDevices = Array.isArray(s.scannedDevices) ? s.scannedDevices : [];
       emit();
     } catch (e) {
@@ -210,6 +235,16 @@
       goalSteps: state.goalSteps,
       waterIntervalMin: state.waterIntervalMin,
       alarms: state.alarms,
+      autoWalkEnabled: state.autoWalkEnabled,
+      walkActive: state.walkActive,
+      walkType: state.walkType,
+      walkSteps: state.walkSteps,
+      walkDistanceM: state.walkDistanceM,
+      walkCalories: state.walkCalories,
+      walkDurationSec: state.walkDurationSec,
+      walkCadenceSpm: state.walkCadenceSpm,
+      walkAvgHr: state.walkAvgHr,
+      walkHistory: state.walkHistory,
       scannedDevices: state.scannedDevices,
       isSecure: true,
       supportsBle: hasNative(),
@@ -418,6 +453,23 @@
     global.AndroidWatch.setWaterReminder(Number(minutes) || 0);
   }
 
+  function setAutoWalkEnabled(enabled) {
+    if (!hasNative()) return;
+    global.AndroidWatch.setAutoWalkEnabled(Boolean(enabled));
+  }
+
+  function startWalkSession() {
+    if (!hasNative()) return { ok: false, message: 'Cần app Android APK.' };
+    global.AndroidWatch.startWalkSession();
+    return { ok: true, message: 'Đã bắt đầu ghi buổi đi bộ & bật đo nhịp tim!' };
+  }
+
+  function stopWalkSession() {
+    if (!hasNative()) return { ok: false, message: 'Cần app Android APK.' };
+    global.AndroidWatch.stopWalkSession();
+    return { ok: true, message: 'Đã kết thúc & đẩy tổng kết lên FB058!' };
+  }
+
   function openGoogleMapsNav(destination) {
     if (!hasNative()) return { ok: false, message: 'Cần app Android APK.' };
     global.AndroidWatch.openGoogleMapsNav(String(destination || ''));
@@ -585,6 +637,9 @@
     setWatchAlarm: setWatchAlarm,
     syncSleep: syncSleep,
     setWaterReminder: setWaterReminder,
+    setAutoWalkEnabled: setAutoWalkEnabled,
+    startWalkSession: startWalkSession,
+    stopWalkSession: stopWalkSession,
     openGoogleMapsNav: openGoogleMapsNav,
     sendTestMapsDirection: sendTestMapsDirection,
     sendTestMapsTurn: sendTestMapsTurn,

@@ -444,6 +444,26 @@
           </div>
         </div>
 
+        <!-- Auto-Detect Walking / Running Card -->
+        <div class="card">
+          <div class="setting-row" style="border-top:none; padding-top:0;">
+            <div>
+              <h3 class="card-title" style="margin-bottom:2px;">🚶 Tự phát hiện Đi bộ / Chạy bộ</h3>
+              <div class="setting-sub">Tự nhận diện sau ~90 giây đi bộ liên tục, tự bật đo tim &amp; tổng kết lên FB058</div>
+            </div>
+            <label class="switch">
+              <input id="autoWalkToggle" type="checkbox" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div id="walkStatusBox" class="walk-live-box">
+            <div class="nav-instr" id="walkLiveTitle">Đang chờ chuyển động...</div>
+            <div class="nav-sub" id="walkLiveStats">Cảm biến 0xFEE1 sẽ tự nhận diện đi bộ (≥45 bước/p) hoặc chạy bộ (≥135 bước/p).</div>
+          </div>
+          <button id="startStopWalkBtn" class="btn btn-primary btn-xs" style="width:100%; margin-top:8px;" type="button">▶ Ghi đi bộ ngay</button>
+          <div id="walkHistoryList" class="walk-hist-list"></div>
+        </div>
+
         <!-- 2-Way Music Control Card -->
         <div class="card">
           <div class="section-head" style="margin:0 0 8px;">
@@ -668,7 +688,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <span class="version-badge" id="appVersionLabel">v2.3.0 Native</span>
+            <span class="version-badge" id="appVersionLabel">v2.3.1 Native</span>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>

@@ -67,6 +67,8 @@ class WatchBleService : Service() {
         const val KEY_WEATHER_CITY = "weather_city"
         const val KEY_WATER_INTERVAL = "water_interval_min"
         const val KEY_ALARMS_JSON = "watch_alarms_json"
+        const val KEY_AUTO_WALK_ENABLED = "auto_walk_enabled"
+        const val KEY_WALK_HISTORY_JSON = "walk_history_json"
         const val DEFAULT_MAC = "AF:57:10:EA:15:F3"
 
         const val ACTION_START = "com.goojodoq.aifit.START"
@@ -95,6 +97,9 @@ class WatchBleService : Service() {
         const val ACTION_SET_ALARM = "com.goojodoq.aifit.SET_ALARM"
         const val ACTION_SYNC_SLEEP = "com.goojodoq.aifit.SYNC_SLEEP"
         const val ACTION_SET_WATER_INTERVAL = "com.goojodoq.aifit.SET_WATER_INTERVAL"
+        const val ACTION_SET_AUTO_WALK = "com.goojodoq.aifit.SET_AUTO_WALK"
+        const val ACTION_START_WALK = "com.goojodoq.aifit.START_WALK"
+        const val ACTION_STOP_WALK = "com.goojodoq.aifit.STOP_WALK"
         const val ACTION_SEND_RAW = "com.goojodoq.aifit.SEND_RAW"
 
         const val EXTRA_ALL_DEVICES = "all_devices"
@@ -155,6 +160,38 @@ class WatchBleService : Service() {
     private var lastWeatherSyncAt = 0L
     private var lastWaterReminderAt = 0L
 
+    // Auto-detect Walking / Running cadence detector & session state
+    private var lastWalkEvalSteps = -1
+    private var lastWalkEvalDist = 0
+    private var lastWalkEvalCal = 0
+    private var lastWalkEvalAt = 0L
+    private var activeWalkStreak = 0
+    private var idleWalkStreak = 0
+    private var candStartAt = 0L
+    private var candStartSteps = 0
+    private var candStartDist = 0
+    private var candStartCal = 0
+    private var walkStartAt = 0L
+    private var walkStartSteps = 0
+    private var walkStartDist = 0
+    private var walkStartCal = 0
+    private var walkHrSum = 0
+    private var walkHrCount = 0
+    private var walkStartedDynamicHr = false
+
+    private val walkTickRunnable = object : Runnable {
+        override fun run() {
+            if (WatchStateBus.connected && (WatchStateBus.autoWalkEnabled || WatchStateBus.walkActive)) {
+                stepsChar?.let { enqueueOp(GattOp.ReadChar(it, "walk_steps_poll")) }
+                if (WatchStateBus.walkActive && walkStartAt > 0L) {
+                    WatchStateBus.walkDurationSec = ((System.currentTimeMillis() - walkStartAt) / 1000L).toInt().coerceAtLeast(1)
+                    WatchStateBus.emitState()
+                }
+            }
+            handler.postDelayed(this, 30_000L)
+        }
+    }
+
     private val stopFindPhoneRunnable = Runnable { stopFindPhoneAlert(sendStopToWatch = false) }
 
     private val periodicPoll = object : Runnable {
@@ -202,6 +239,7 @@ class WatchBleService : Service() {
         createNotificationChannel()
         startForegroundSafely("Chưa kết nối đồng hồ")
         handler.postDelayed(periodicPoll, 60_000L)
+        handler.postDelayed(walkTickRunnable, 30_000L)
     }
 
     override fun onDestroy() {
@@ -404,6 +442,22 @@ class WatchBleService : Service() {
                 WatchStateBus.emitState()
                 WatchStateBus.addLog("ok", if (min > 0) "Đã bật nhắc uống nước mỗi $min phút (7h–21h)." else "Đã tắt nhắc uống nước.")
             }
+            ACTION_SET_AUTO_WALK -> {
+                val en = intent.getBooleanExtra(EXTRA_ENABLED, true)
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(KEY_AUTO_WALK_ENABLED, en).apply()
+                WatchStateBus.autoWalkEnabled = en
+                activeWalkStreak = 0
+                WatchStateBus.emitState()
+                WatchStateBus.addLog("ok", if (en) "Đã bật tự phát hiện đi bộ / chạy bộ." else "Đã tắt tự phát hiện đi bộ / chạy bộ.")
+            }
+            ACTION_START_WALK -> {
+                if (!WatchStateBus.walkActive) {
+                    beginWalkSession("walk", WatchStateBus.steps, WatchStateBus.distanceM, WatchStateBus.calories, System.currentTimeMillis(), manual = true)
+                }
+            }
+            ACTION_STOP_WALK -> {
+                finishWalkSession(manual = true)
+            }
             ACTION_SEND_RAW -> {
                 val hex = intent.getStringExtra(EXTRA_HEX) ?: ""
                 val bytes = MoyoungProtocol.hexToBytes(hex)
@@ -435,6 +489,194 @@ class WatchBleService : Service() {
         if (!savedAlarms.isNullOrBlank()) {
             WatchStateBus.alarmsJson = savedAlarms
         }
+        WatchStateBus.autoWalkEnabled = prefs.getBoolean(KEY_AUTO_WALK_ENABLED, true)
+        WatchStateBus.walkHistoryJson = prefs.getString(KEY_WALK_HISTORY_JSON, "[]") ?: "[]"
+    }
+
+    private fun recordWalkHrSample(bpm: Int) {
+        if (WatchStateBus.walkActive && bpm in 30..240) {
+            walkHrSum += bpm
+            walkHrCount++
+            WatchStateBus.walkAvgHr = walkHrSum / walkHrCount
+        }
+    }
+
+    private fun onStepsSnapshotForWalk(steps: Int, distM: Int, cal: Int) {
+        val now = System.currentTimeMillis()
+        if (WatchStateBus.walkActive) {
+            if (steps < walkStartSteps) {
+                finishWalkSession(manual = false)
+                lastWalkEvalSteps = steps
+                lastWalkEvalDist = distM
+                lastWalkEvalCal = cal
+                lastWalkEvalAt = now
+                return
+            }
+            WatchStateBus.walkSteps = (steps - walkStartSteps).coerceAtLeast(0)
+            WatchStateBus.walkDistanceM = (distM - walkStartDist).coerceAtLeast(0)
+            WatchStateBus.walkCalories = (cal - walkStartCal).coerceAtLeast(0)
+            if (walkStartAt > 0L) {
+                WatchStateBus.walkDurationSec = ((now - walkStartAt) / 1000L).toInt().coerceAtLeast(1)
+            }
+        }
+
+        if (lastWalkEvalAt > 0L && now - lastWalkEvalAt < 22_000L) return
+
+        val prevSteps = lastWalkEvalSteps
+        val prevDist = lastWalkEvalDist
+        val prevCal = lastWalkEvalCal
+        val prevAt = lastWalkEvalAt
+
+        lastWalkEvalSteps = steps
+        lastWalkEvalDist = distM
+        lastWalkEvalCal = cal
+        lastWalkEvalAt = now
+
+        if (prevSteps < 0 || steps < prevSteps || prevAt <= 0L) return
+
+        val elapsedSec = ((now - prevAt) / 1000.0).coerceAtLeast(1.0)
+        val deltaSteps = steps - prevSteps
+        val spm = ((deltaSteps * 60.0) / elapsedSec).toInt()
+
+        if (!WatchStateBus.walkActive) {
+            if (WatchStateBus.autoWalkEnabled && spm >= 45 && deltaSteps >= 18) {
+                if (activeWalkStreak == 0) {
+                    candStartAt = prevAt
+                    candStartSteps = prevSteps
+                    candStartDist = prevDist
+                    candStartCal = prevCal
+                }
+                activeWalkStreak++
+                if (activeWalkStreak >= 3) {
+                    val detectedType = if (spm >= 135) "run" else "walk"
+                    beginWalkSession(detectedType, candStartSteps, candStartDist, candStartCal, candStartAt, manual = false)
+                    WatchStateBus.walkCadenceSpm = spm
+                    WatchStateBus.walkSteps = (steps - candStartSteps).coerceAtLeast(0)
+                    WatchStateBus.walkDistanceM = (distM - candStartDist).coerceAtLeast(0)
+                    WatchStateBus.walkCalories = (cal - candStartCal).coerceAtLeast(0)
+                }
+            } else {
+                activeWalkStreak = 0
+            }
+        } else {
+            WatchStateBus.walkCadenceSpm = spm
+            if (spm >= 140 && WatchStateBus.walkType != "run") {
+                WatchStateBus.walkType = "run"
+                WatchStateBus.addLog("ok", "Đã nâng trạng thái sang 🏃 Chạy bộ ($spm bước/phút)!")
+            }
+            if (deltaSteps < 8) {
+                idleWalkStreak++
+                if (idleWalkStreak >= 5) {
+                    finishWalkSession(manual = false)
+                }
+            } else {
+                idleWalkStreak = 0
+            }
+        }
+    }
+
+    private fun beginWalkSession(
+        type: String,
+        startSteps: Int,
+        startDist: Int,
+        startCal: Int,
+        startAtMs: Long,
+        manual: Boolean
+    ) {
+        walkStartSteps = startSteps
+        walkStartDist = startDist
+        walkStartCal = startCal
+        walkStartAt = startAtMs
+        walkHrSum = 0
+        walkHrCount = 0
+        idleWalkStreak = 0
+        activeWalkStreak = 0
+
+        WatchStateBus.walkActive = true
+        WatchStateBus.walkType = type
+        WatchStateBus.walkSteps = (WatchStateBus.steps - startSteps).coerceAtLeast(0)
+        WatchStateBus.walkDistanceM = (WatchStateBus.distanceM - startDist).coerceAtLeast(0)
+        WatchStateBus.walkCalories = (WatchStateBus.calories - startCal).coerceAtLeast(0)
+        WatchStateBus.walkDurationSec = ((System.currentTimeMillis() - startAtMs) / 1000L).toInt().coerceAtLeast(1)
+        WatchStateBus.walkAvgHr = if (WatchStateBus.heartRate > 0) WatchStateBus.heartRate else 0
+        if (WatchStateBus.heartRate in 30..240) {
+            walkHrSum = WatchStateBus.heartRate
+            walkHrCount = 1
+        }
+
+        if (WatchStateBus.connected && !WatchStateBus.dynamicHrActive) {
+            walkStartedDynamicHr = true
+            WatchStateBus.dynamicHrActive = true
+            sendCommand(MoyoungProtocol.CMD_START_STOP_DYNAMIC_HR, MoyoungProtocol.dynamicHrPayload(true), "walk_dyn_hr_on")
+        } else {
+            walkStartedDynamicHr = false
+        }
+
+        if (WatchStateBus.connected) {
+            val title = if (type == "run") "🏃 Đang ghi chạy bộ!" else "🚶 Đang ghi đi bộ!"
+            val body = if (manual) "Bắt đầu theo dõi nhịp tim & bước chân." else "Tự phát hiện vận động • Tự đo nhịp tim!"
+            sendCommand(MoyoungProtocol.CMD_SEND_MESSAGE, MoyoungProtocol.notifyPayload(title, body, MoyoungProtocol.NOTIFY_OTHER), "walk_start_notif")
+        }
+        WatchStateBus.addLog("ok", if (manual) "Bắt đầu ghi buổi đi bộ." else "Tự phát hiện đang ${if (type == "run") "chạy bộ" else "đi bộ"} — tự bật đo nhịp tim!")
+        WatchStateBus.emitState()
+    }
+
+    private fun finishWalkSession(manual: Boolean) {
+        if (!WatchStateBus.walkActive) return
+        val steps = WatchStateBus.walkSteps
+        val dist = WatchStateBus.walkDistanceM
+        val cal = WatchStateBus.walkCalories
+        val durMin = ((System.currentTimeMillis() - walkStartAt) / 60_000L).toInt().coerceAtLeast(1)
+        val type = WatchStateBus.walkType
+        val avgHr = WatchStateBus.walkAvgHr
+
+        WatchStateBus.walkActive = false
+        WatchStateBus.walkCadenceSpm = 0
+        idleWalkStreak = 0
+        activeWalkStreak = 0
+
+        if (walkStartedDynamicHr) {
+            walkStartedDynamicHr = false
+            WatchStateBus.dynamicHrActive = false
+            if (WatchStateBus.connected) {
+                sendCommand(MoyoungProtocol.CMD_START_STOP_DYNAMIC_HR, MoyoungProtocol.dynamicHrPayload(false), "walk_dyn_hr_off")
+            }
+        }
+
+        if (steps >= 60 || manual) {
+            try {
+                val oldArr = JSONArray(WatchStateBus.walkHistoryJson)
+                val newArr = JSONArray()
+                val timeStr = SimpleDateFormat("HH:mm dd/MM", Locale.getDefault()).format(Date())
+                newArr.put(JSONObject().apply {
+                    put("id", "wk_" + System.currentTimeMillis())
+                    put("type", type)
+                    put("steps", steps)
+                    put("distanceM", dist)
+                    put("calories", cal)
+                    put("durationMin", durMin)
+                    put("avgHr", avgHr)
+                    put("time", timeStr)
+                })
+                for (i in 0 until oldArr.length().coerceAtMost(14)) {
+                    newArr.put(oldArr.getJSONObject(i))
+                }
+                val updated = newArr.toString()
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putString(KEY_WALK_HISTORY_JSON, updated).apply()
+                WatchStateBus.walkHistoryJson = updated
+            } catch (_: Exception) {
+                // ignore history errors
+            }
+
+            if (WatchStateBus.connected) {
+                val title = if (type == "run") "🏃 Xong ${durMin}p chạy bộ!" else "🚶 Xong ${durMin}p đi bộ!"
+                val hrPart = if (avgHr > 0) " • TB $avgHr BPM" else ""
+                val body = "$steps bước • ${dist}m • ~$cal kcal$hrPart"
+                sendCommand(MoyoungProtocol.CMD_SEND_MESSAGE, MoyoungProtocol.notifyPayload(title, body, MoyoungProtocol.NOTIFY_OTHER), "walk_done_notif")
+            }
+            WatchStateBus.addLog("ok", "Hoàn thành ${if (type == "run") "chạy bộ" else "đi bộ"}: ${durMin}p • $steps bước • ${dist}m • ~$cal kcal")
+        }
+        WatchStateBus.emitState()
     }
 
     private fun syncWeatherToWatch(city: String) {
@@ -1089,6 +1331,7 @@ class WatchBleService : Service() {
                     WatchStateBus.steps = snap.steps
                     WatchStateBus.distanceM = snap.distanceM
                     WatchStateBus.calories = snap.calories
+                    onStepsSnapshotForWalk(snap.steps, snap.distanceM, snap.calories)
                     WatchStateBus.addLog("ok", "Bước chân: ${snap.steps} • ${snap.distanceM}m • ${snap.calories} kcal")
                     updateForegroundNotification("${WatchStateBus.deviceName} • ${snap.steps} bước • ♥ ${if (WatchStateBus.heartRate > 0) "${WatchStateBus.heartRate}" else "--"}")
                     WatchStateBus.emitState()
@@ -1098,6 +1341,7 @@ class WatchBleService : Service() {
                 val bpm = MoyoungProtocol.parseStandardHeartRate(data)
                 if (bpm != null && bpm in 30..240) {
                     WatchStateBus.heartRate = bpm
+                    recordWalkHrSample(bpm)
                     WatchStateBus.emitState()
                 }
             }
@@ -1111,6 +1355,7 @@ class WatchBleService : Service() {
                         is MoyoungProtocol.WatchEvent.HeartRate -> {
                             WatchStateBus.heartRate = ev.bpm
                             WatchStateBus.measuringHr = false
+                            recordWalkHrSample(ev.bpm)
                             WatchStateBus.addLog("ok", "Nhịp tim đo được: ${ev.bpm} BPM")
                             if (ev.bpm > WatchStateBus.hrAlertMax) {
                                 WatchStateBus.addLog("warn", "Cảnh báo: Nhịp tim cao ${ev.bpm} BPM (> ${WatchStateBus.hrAlertMax})!")
@@ -1123,6 +1368,7 @@ class WatchBleService : Service() {
                                 WatchStateBus.addLog("info", "Đồng hồ đã dừng đo nhịp tim liên tục.")
                             } else {
                                 WatchStateBus.heartRate = ev.bpm
+                                recordWalkHrSample(ev.bpm)
                                 WatchStateBus.addLog("ok", "Nhịp tim lúc tập: ${ev.bpm} BPM")
                                 if (ev.bpm > WatchStateBus.hrAlertMax) {
                                     sendCommand(MoyoungProtocol.CMD_SEND_MESSAGE, MoyoungProtocol.notifyPayload("Cảnh báo tim", "Tim cao ${ev.bpm} BPM! Giảm tốc nhé.", MoyoungProtocol.NOTIFY_OTHER), "dyn_hr_alert")

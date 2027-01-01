@@ -1,6 +1,6 @@
 {
-  "appVersion": "2.3.0",
-  "buildTime": "2027-01-02T00:52:00+07:00",
-  "title": "Siêu nâng cấp v2.3.0: Thời tiết, Tìm ĐT, Báo thức & Giấc ngủ",
-  "notes": "Tự đồng bộ thời tiết 7 ngày lên FB058, bấm Tìm điện thoại trên đồng hồ máy tự reo chuông, cài 3 báo thức cổ tay, đồng bộ giấc ngủ + nhắc uống nước."
+  "appVersion": "2.3.1",
+  "buildTime": "2027-01-02T06:56:00+07:00",
+  "title": "Tự phát hiện Đi bộ / Chạy bộ (Auto-Detect)",
+  "notes": "Tự nhận diện đi bộ/chạy bộ liên tục từ cảm biến FB058, tự bật đo nhịp tim, lưu lịch sử và tổng kết thẳng lên đồng hồ."
 }
