@@ -54,6 +54,7 @@ class WatchBleService : Service() {
         const val KEY_FORWARD_NOTIF = "forward_notif"
         const val KEY_MAPS_NAV = "maps_nav_enabled"
         const val KEY_MAPS_VIBRATE = "maps_vibrate_enabled"
+        const val KEY_MUSIC_AUTO_POPUP = "music_auto_popup"
         const val KEY_GOAL_STEPS = "goal_steps"
         const val DEFAULT_MAC = "AF:57:10:EA:15:F3"
 
@@ -127,6 +128,8 @@ class WatchBleService : Service() {
     private var negotiatedMtu = 23
     private var userDisconnected = false
     private var isScanning = false
+    private var lastPopupMusicKey = ""
+    private var lastPopupMusicAt = 0L
 
     private val periodicPoll = object : Runnable {
         override fun run() {
@@ -288,6 +291,25 @@ class WatchBleService : Service() {
                 handler.postDelayed({
                     sendCommand(MoyoungProtocol.CMD_SET_MUSIC_STATE, MoyoungProtocol.musicStatePayload(playing), "music_state_post")
                 }, 240L)
+                handler.postDelayed({
+                    sendCurrentVolumeToWatch()
+                }, 320L)
+                if (WatchStateBus.musicAutoPopup && playing && title.isNotBlank()) {
+                    val key = "$title|$artist"
+                    val now = System.currentTimeMillis()
+                    if (key != lastPopupMusicKey && now - lastPopupMusicAt >= 2500L) {
+                        lastPopupMusicKey = key
+                        lastPopupMusicAt = now
+                        val body = artist.ifBlank { "Đang phát nhạc" }
+                        handler.postDelayed({
+                            sendCommand(
+                                MoyoungProtocol.CMD_SEND_MESSAGE,
+                                MoyoungProtocol.notifyPayload("🎵 $title", body, MoyoungProtocol.NOTIFY_OTHER),
+                                "music_auto_popup"
+                            )
+                        }, 400L)
+                    }
+                }
             }
             ACTION_MEDIA_CONTROL -> {
                 val opStr = intent.getStringExtra(EXTRA_OP) ?: "play_pause"
@@ -329,6 +351,17 @@ class WatchBleService : Service() {
         WatchStateBus.forwardNotifications = prefs.getBoolean(KEY_FORWARD_NOTIF, true)
         WatchStateBus.mapsNavEnabled = prefs.getBoolean(KEY_MAPS_NAV, true)
         WatchStateBus.mapsVibrateEnabled = prefs.getBoolean(KEY_MAPS_VIBRATE, true)
+        WatchStateBus.musicAutoPopup = prefs.getBoolean(KEY_MUSIC_AUTO_POPUP, true)
+    }
+
+    private fun sendCurrentVolumeToWatch() {
+        if (!WatchStateBus.connected) return
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        if (maxVol <= 0) return
+        val vol = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val scaled = ((vol * 16f) / maxVol).toInt().coerceIn(0, 16)
+        sendCommand(MoyoungProtocol.CMD_NOTIFY_PHONE_OP, MoyoungProtocol.musicVolumePayload(scaled), "music_vol")
     }
 
     private fun triggerMapsVibrationBurst(count: Int) {
@@ -414,10 +447,12 @@ class WatchBleService : Service() {
             }
             MoyoungProtocol.OP_VOL_UP -> {
                 am?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                if (WatchStateBus.connected) sendCurrentVolumeToWatch()
                 WatchStateBus.addLog("ok", "Nhạc: Tăng âm lượng")
             }
             MoyoungProtocol.OP_VOL_DOWN -> {
                 am?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                if (WatchStateBus.connected) sendCurrentVolumeToWatch()
                 WatchStateBus.addLog("ok", "Nhạc: Giảm âm lượng")
             }
         }

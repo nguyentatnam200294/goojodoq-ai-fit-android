@@ -401,6 +401,15 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         }
 
         @JavascriptInterface
+        fun setMusicAutoPopup(enabled: Boolean) {
+            getSharedPreferences(WatchBleService.PREFS_NAME, MODE_PRIVATE).edit()
+                .putBoolean(WatchBleService.KEY_MUSIC_AUTO_POPUP, enabled)
+                .apply()
+            WatchStateBus.musicAutoPopup = enabled
+            WatchStateBus.emitState()
+        }
+
+        @JavascriptInterface
         fun setMapsNavEnabled(enabled: Boolean) {
             getSharedPreferences(WatchBleService.PREFS_NAME, MODE_PRIVATE).edit()
                 .putBoolean(WatchBleService.KEY_MAPS_NAV, enabled)

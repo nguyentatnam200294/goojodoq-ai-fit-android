@@ -53,6 +53,7 @@ object WatchStateBus {
     var musicTitle: String = ""
     var musicArtist: String = ""
     var musicPlaying: Boolean = false
+    var musicAutoPopup: Boolean = true
 
     // Live Google Maps Navigation state
     var mapsNavEnabled: Boolean = true
@@ -123,6 +124,7 @@ object WatchStateBus {
             root.put("musicTitle", musicTitle)
             root.put("musicArtist", musicArtist)
             root.put("musicPlaying", musicPlaying)
+            root.put("musicAutoPopup", musicAutoPopup)
             root.put("mapsNavEnabled", mapsNavEnabled)
             root.put("mapsVibrateEnabled", mapsVibrateEnabled)
             root.put("navActive", navActive)

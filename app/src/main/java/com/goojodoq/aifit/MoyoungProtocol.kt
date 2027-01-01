@@ -51,6 +51,7 @@ object MoyoungProtocol {
     const val OP_VOL_DOWN = 5
     const val OP_PLAY = 6
     const val OP_PAUSE = 7
+    const val OP_SEND_CURRENT_VOLUME = 12
 
     // Notification types
     const val NOTIFY_CALL = 0
@@ -153,6 +154,10 @@ object MoyoungProtocol {
 
     /** CMD_SET_MUSIC_STATE (123): [1] playing / [0] paused */
     fun musicStatePayload(playing: Boolean): ByteArray = byteArrayOf(if (playing) 1 else 0)
+
+    /** CMD_NOTIFY_PHONE_OP (103): [12, volume 0..16] syncs phone media volume to watch music screen */
+    fun musicVolumePayload(level0to16: Int): ByteArray =
+        byteArrayOf(OP_SEND_CURRENT_VOLUME.toByte(), level0to16.coerceIn(0, 16).toByte())
 
     /** CMD_QUERY_PAST_HR_1 (53): [index] (0..7) */
     fun pastHrQueryPayload(index: Int = 0): ByteArray = byteArrayOf((index and 0xFF).toByte())

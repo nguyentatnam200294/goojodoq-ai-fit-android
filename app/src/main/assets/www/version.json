@@ -1,6 +1,6 @@
 {
-  "appVersion": "2.2.2",
-  "buildTime": "2027-01-02T00:15:00+07:00",
-  "title": "Sửa lỗi đồng bộ Nghe nhạc 2 chiều (MediaSession)",
-  "notes": "Tự đọc tên bài đang phát từ Spotify / YouTube / Zing MP3 qua MediaSessionManager, chuẩn thứ tự gói tin MoYoung và điều khiển 2 chiều ổn định trên Xiaomi."
+  "appVersion": "2.2.3",
+  "buildTime": "2027-01-02T00:26:00+07:00",
+  "title": "Tự bật sáng màn đồng hồ hiện bài hát + Đồng bộ âm lượng",
+  "notes": "Tự đánh thức màn FB058 hiện tên bài khi phát/đổi nhạc và đồng bộ mức âm lượng thật từ điện thoại sang tab Nhạc."
 }

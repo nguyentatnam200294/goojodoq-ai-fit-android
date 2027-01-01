@@ -1349,6 +1349,7 @@
     if ($('wkMusicLabel')) {
       $('wkMusicLabel').textContent = ws.musicTitle ? ('🎵 ' + ws.musicTitle) : '🎵 Điều khiển nhạc';
     }
+    if ($('musicAutoPopupToggle')) $('musicAutoPopupToggle').checked = ws.musicAutoPopup !== false;
     if ($('musicHintText')) {
       $('musicHintText').textContent = !ws.notifAccessEnabled
         ? '⚠ Cần bật quyền Đọc thông báo (mục Kết nối bên dưới) để tự đọc tên bài từ Spotify / YouTube / Zing MP3.'
@@ -1930,6 +1931,10 @@
     $('wkPrevTrackBtn').addEventListener('click', () => runMedia('prev', 'Bài trước'));
     $('wkPlayPauseBtn').addEventListener('click', () => runMedia('play_pause', 'Phát / Tạm dừng'));
     $('wkNextTrackBtn').addEventListener('click', () => runMedia('next', 'Bài tiếp theo'));
+    $('musicAutoPopupToggle').addEventListener('change', (e) => {
+      Watch.setMusicAutoPopup(e.target.checked);
+      showToast(e.target.checked ? 'Đã bật tự hiện tên bài trên màn FB058 khi phát nhạc!' : 'Đã tắt tự hiện pop-up bài hát.');
+    });
     $('pushMusicBtn').addEventListener('click', () => {
       const ws = Watch.getStatus();
       const res = Watch.refreshActiveMusic ? Watch.refreshActiveMusic() : { detected: false };

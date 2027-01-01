@@ -31,6 +31,7 @@
     musicTitle: '',
     musicArtist: '',
     musicPlaying: false,
+    musicAutoPopup: true,
     mapsNavEnabled: true,
     mapsVibrateEnabled: true,
     navActive: false,
@@ -90,6 +91,7 @@
       state.musicTitle = String(s.musicTitle || '');
       state.musicArtist = String(s.musicArtist || '');
       state.musicPlaying = Boolean(s.musicPlaying);
+      state.musicAutoPopup = typeof s.musicAutoPopup === 'boolean' ? s.musicAutoPopup : true;
       state.mapsNavEnabled = typeof s.mapsNavEnabled === 'boolean' ? s.mapsNavEnabled : true;
       state.mapsVibrateEnabled = typeof s.mapsVibrateEnabled === 'boolean' ? s.mapsVibrateEnabled : true;
       state.navActive = Boolean(s.navActive);
@@ -145,6 +147,7 @@
       musicTitle: state.musicTitle,
       musicArtist: state.musicArtist,
       musicPlaying: state.musicPlaying,
+      musicAutoPopup: state.musicAutoPopup,
       mapsNavEnabled: state.mapsNavEnabled,
       mapsVibrateEnabled: state.mapsVibrateEnabled,
       navActive: state.navActive,
@@ -307,6 +310,10 @@
         ? 'Đã đọc & đẩy bài đang phát lên màn Nhạc FB058!'
         : 'Chưa thấy app nhạc nào đang phát.'
     };
+  }
+
+  function setMusicAutoPopup(enabled) {
+    if (hasNative()) global.AndroidWatch.setMusicAutoPopup(Boolean(enabled));
   }
 
   function setMapsNavEnabled(enabled) {
@@ -484,6 +491,7 @@
     mediaControl: mediaControl,
     pushMusicToWatch: pushMusicToWatch,
     refreshActiveMusic: refreshActiveMusic,
+    setMusicAutoPopup: setMusicAutoPopup,
     setMapsNavEnabled: setMapsNavEnabled,
     setMapsVibrateEnabled: setMapsVibrateEnabled,
     setHrAlertMax: setHrAlertMax,
