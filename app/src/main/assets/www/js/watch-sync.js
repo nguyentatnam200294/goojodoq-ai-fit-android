@@ -297,6 +297,18 @@
     return { ok: true, message: 'Đã đẩy tên bài hát lên đồng hồ FB058!' };
   }
 
+  function refreshActiveMusic() {
+    if (!hasNative()) return { ok: false, detected: false, message: 'Cần app Android APK.' };
+    const detected = Boolean(global.AndroidWatch.refreshActiveMusic());
+    return {
+      ok: true,
+      detected: detected,
+      message: detected
+        ? 'Đã đọc & đẩy bài đang phát lên màn Nhạc FB058!'
+        : 'Chưa thấy app nhạc nào đang phát.'
+    };
+  }
+
   function setMapsNavEnabled(enabled) {
     if (hasNative()) global.AndroidWatch.setMapsNavEnabled(Boolean(enabled));
   }
@@ -471,6 +483,7 @@
     sendRawHex: sendRawHex,
     mediaControl: mediaControl,
     pushMusicToWatch: pushMusicToWatch,
+    refreshActiveMusic: refreshActiveMusic,
     setMapsNavEnabled: setMapsNavEnabled,
     setMapsVibrateEnabled: setMapsVibrateEnabled,
     setHrAlertMax: setHrAlertMax,

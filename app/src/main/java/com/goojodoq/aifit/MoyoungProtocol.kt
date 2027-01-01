@@ -127,11 +127,27 @@ object MoyoungProtocol {
         byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte())
     }
 
+    /** Truncate text safely on UTF-8 character boundaries so Vietnamese diacritics are never split. */
+    private fun utf8SafeTruncate(text: String, maxBytes: Int): ByteArray {
+        val sb = StringBuilder()
+        var used = 0
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            val charStr = String(Character.toChars(cp))
+            val bLen = charStr.toByteArray(Charsets.UTF_8).size
+            if (used + bLen > maxBytes) break
+            sb.append(charStr)
+            used += bLen
+            i += Character.charCount(cp)
+        }
+        return sb.toString().toByteArray(Charsets.UTF_8)
+    }
+
     /** CMD_SET_MUSIC_INFO (68): [isArtist ? 1 : 0] + UTF-8 song/artist text */
     fun musicInfoPayload(text: String, isArtist: Boolean): ByteArray {
         val clean = text.replace("\n", " ").trim().take(60)
-        val raw = clean.toByteArray(Charsets.UTF_8)
-        val slice = if (raw.size > 90) raw.copyOf(90) else raw
+        val slice = utf8SafeTruncate(clean, 64)
         return byteArrayOf(if (isArtist) 1 else 0) + slice
     }
 
@@ -149,9 +165,7 @@ object MoyoungProtocol {
         } else {
             cleanTitle + cleanBody
         }
-        val textBytes = combined.toByteArray(Charsets.UTF_8)
-        val maxBytes = 230
-        val slice = if (textBytes.size > maxBytes) textBytes.copyOf(maxBytes) else textBytes
+        val slice = utf8SafeTruncate(combined, 230)
         return byteArrayOf((type and 0xFF).toByte()) + slice
     }
 

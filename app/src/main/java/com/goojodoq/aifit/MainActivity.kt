@@ -396,6 +396,11 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         }
 
         @JavascriptInterface
+        fun refreshActiveMusic(): Boolean {
+            return WatchNotificationListener.syncCurrentMediaNow(this@MainActivity, forcePush = true)
+        }
+
+        @JavascriptInterface
         fun setMapsNavEnabled(enabled: Boolean) {
             getSharedPreferences(WatchBleService.PREFS_NAME, MODE_PRIVATE).edit()
                 .putBoolean(WatchBleService.KEY_MAPS_NAV, enabled)

@@ -1,6 +1,12 @@
 package com.goojodoq.aifit
 
 import android.app.Notification
+import android.content.ComponentName
+import android.content.Context
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import java.text.SimpleDateFormat
@@ -10,10 +16,157 @@ import java.util.Locale
 /**
  * Replaces Da Fit's notification bridge by forwarding:
  * 1) Google Maps turn-by-turn directions (ongoing) -> CMD_SEND_MESSAGE (65)
- * 2) Active Music / Media track info (ongoing) -> CMD_SET_MUSIC_INFO (68) + STATE (123)
+ * 2) Active Music / Media track info via MediaSessionManager (primary) + notification fallback
+ *    -> CMD_SET_MUSIC_INFO (68) + CMD_SET_MUSIC_STATE (123)
  * 3) Standard notifications (Zalo / Messenger / SMS / Calls) -> CMD_SEND_MESSAGE (65)
  */
 class WatchNotificationListener : NotificationListenerService() {
+
+    companion object {
+        @Volatile
+        private var activeController: MediaController? = null
+
+        @Volatile
+        private var lastBroadcastKey: String = ""
+
+        fun pickBestController(controllers: List<MediaController>): MediaController? {
+            if (controllers.isEmpty()) return null
+            controllers.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }?.let { return it }
+            controllers.firstOrNull { it.playbackState?.state == PlaybackState.STATE_BUFFERING }?.let { return it }
+            controllers.firstOrNull { c ->
+                val md = c.metadata
+                val t = md?.getString(MediaMetadata.METADATA_KEY_TITLE)
+                    ?: md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+                !t.isNullOrBlank()
+            }?.let { return it }
+            return controllers.firstOrNull()
+        }
+
+        private fun extractMeta(controller: MediaController): Triple<String, String, Boolean> {
+            val md = controller.metadata
+            val title = (md?.getString(MediaMetadata.METADATA_KEY_TITLE)
+                ?: md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+                ?: "").trim()
+            val artist = (md?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+                ?: md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
+                ?: "").trim()
+            val playing = controller.playbackState?.state == PlaybackState.STATE_PLAYING
+            return Triple(title, artist, playing)
+        }
+
+        fun syncCurrentMediaNow(context: Context, forcePush: Boolean = true): Boolean {
+            val mgr = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
+            val cn = ComponentName(context, WatchNotificationListener::class.java)
+            val controllers: List<MediaController> = try {
+                mgr?.getActiveSessions(cn) ?: emptyList()
+            } catch (_: SecurityException) {
+                if (forcePush) {
+                    WatchStateBus.addLog("warn", "Chưa bật quyền Đọc thông báo nên chưa đọc được bài hát đang phát!")
+                }
+                return false
+            } catch (_: Exception) {
+                emptyList()
+            }
+
+            val best = pickBestController(controllers)
+            activeController = best
+
+            if (best != null) {
+                val (title, artist, playing) = extractMeta(best)
+                if (title.isNotEmpty()) {
+                    val key = "$title|$artist|$playing"
+                    WatchStateBus.musicTitle = title
+                    WatchStateBus.musicArtist = artist
+                    WatchStateBus.musicPlaying = playing
+                    WatchStateBus.emitState()
+
+                    if (forcePush || key != lastBroadcastKey) {
+                        lastBroadcastKey = key
+                        if (WatchStateBus.connected || forcePush) {
+                            WatchBleService.dispatch(context, WatchBleService.ACTION_SYNC_MUSIC_INFO) {
+                                putExtra(WatchBleService.EXTRA_TITLE, title)
+                                putExtra(WatchBleService.EXTRA_ARTIST, artist)
+                                putExtra(WatchBleService.EXTRA_PLAYING, playing)
+                            }
+                        }
+                    }
+                    return true
+                }
+            }
+
+            if (forcePush && WatchStateBus.musicTitle.isNotBlank()) {
+                WatchBleService.dispatch(context, WatchBleService.ACTION_SYNC_MUSIC_INFO) {
+                    putExtra(WatchBleService.EXTRA_TITLE, WatchStateBus.musicTitle)
+                    putExtra(WatchBleService.EXTRA_ARTIST, WatchStateBus.musicArtist)
+                    putExtra(WatchBleService.EXTRA_PLAYING, WatchStateBus.musicPlaying)
+                }
+                return true
+            }
+
+            if (forcePush) {
+                WatchStateBus.addLog("info", "Không thấy app nhạc nào đang phát (hãy mở Spotify / YouTube / Zing MP3).")
+            }
+            return false
+        }
+
+        fun dispatchTransportControl(context: Context, op: Int): Boolean {
+            if (op == MoyoungProtocol.OP_VOL_UP || op == MoyoungProtocol.OP_VOL_DOWN) {
+                return false
+            }
+            var controller = activeController
+            if (controller == null) {
+                try {
+                    val mgr = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
+                    val cn = ComponentName(context, WatchNotificationListener::class.java)
+                    val list = mgr?.getActiveSessions(cn) ?: emptyList()
+                    controller = pickBestController(list)
+                    activeController = controller
+                } catch (_: SecurityException) {
+                    return false
+                } catch (_: Exception) {
+                    return false
+                }
+            }
+            val target = controller ?: return false
+            return try {
+                val tc = target.transportControls
+                when (op) {
+                    MoyoungProtocol.OP_PLAY_PAUSE -> {
+                        if (target.playbackState?.state == PlaybackState.STATE_PLAYING) {
+                            tc.pause()
+                            WatchStateBus.musicPlaying = false
+                        } else {
+                            tc.play()
+                            WatchStateBus.musicPlaying = true
+                        }
+                        true
+                    }
+                    MoyoungProtocol.OP_PLAY -> {
+                        tc.play()
+                        WatchStateBus.musicPlaying = true
+                        true
+                    }
+                    MoyoungProtocol.OP_PAUSE -> {
+                        tc.pause()
+                        WatchStateBus.musicPlaying = false
+                        true
+                    }
+                    MoyoungProtocol.OP_NEXT -> {
+                        tc.skipToNext()
+                        true
+                    }
+                    MoyoungProtocol.OP_PREV -> {
+                        tc.skipToPrevious()
+                        true
+                    }
+                    else -> false
+                }
+            } catch (_: Exception) {
+                false
+            }
+        }
+    }
 
     private var lastKey = ""
     private var lastSentAt = 0L
@@ -23,11 +176,87 @@ class WatchNotificationListener : NotificationListenerService() {
     private var lastMusicKey = ""
     private val timeFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
 
+    private var mediaSessionManager: MediaSessionManager? = null
+    private val trackedControllers = mutableListOf<MediaController>()
+    private val callbacks = mutableMapOf<MediaController, MediaController.Callback>()
+
+    private val sessionsChangedListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+        rebindControllers(controllers ?: emptyList())
+        syncCurrentMediaNow(this@WatchNotificationListener, forcePush = false)
+    }
+
     private val musicPackages = listOf(
         "spotify", "youtubemusic", "youtube.music", "zing", "nhaccuatui",
         "soundcloud", "apple.android.music", "miui.player", "samsung.android.app.music",
         "music", "audio"
     )
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        try {
+            val mgr = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
+            mediaSessionManager = mgr
+            val cn = ComponentName(this, WatchNotificationListener::class.java)
+            mgr?.addOnActiveSessionsChangedListener(sessionsChangedListener, cn)
+            val current = mgr?.getActiveSessions(cn) ?: emptyList()
+            rebindControllers(current)
+            syncCurrentMediaNow(this, forcePush = false)
+        } catch (_: Exception) {
+            // ignore if permission revoked or OEM restricts call
+        }
+    }
+
+    override fun onListenerDisconnected() {
+        clearMediaListeners()
+        super.onListenerDisconnected()
+    }
+
+    override fun onDestroy() {
+        clearMediaListeners()
+        super.onDestroy()
+    }
+
+    private fun clearMediaListeners() {
+        try {
+            mediaSessionManager?.removeOnActiveSessionsChangedListener(sessionsChangedListener)
+        } catch (_: Exception) {
+            // ignore
+        }
+        callbacks.forEach { (controller, cb) ->
+            try { controller.unregisterCallback(cb) } catch (_: Exception) { /* ignore */ }
+        }
+        callbacks.clear()
+        trackedControllers.clear()
+        activeController = null
+    }
+
+    private fun rebindControllers(controllers: List<MediaController>) {
+        callbacks.forEach { (controller, cb) ->
+            try { controller.unregisterCallback(cb) } catch (_: Exception) { /* ignore */ }
+        }
+        callbacks.clear()
+        trackedControllers.clear()
+
+        for (controller in controllers) {
+            val cb = object : MediaController.Callback() {
+                override fun onMetadataChanged(metadata: MediaMetadata?) {
+                    syncCurrentMediaNow(this@WatchNotificationListener, forcePush = false)
+                }
+
+                override fun onPlaybackStateChanged(state: PlaybackState?) {
+                    syncCurrentMediaNow(this@WatchNotificationListener, forcePush = false)
+                }
+            }
+            try {
+                controller.registerCallback(cb)
+                trackedControllers.add(controller)
+                callbacks[controller] = cb
+            } catch (_: Exception) {
+                // ignore
+            }
+        }
+        activeController = pickBestController(trackedControllers)
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
@@ -43,7 +272,7 @@ class WatchNotificationListener : NotificationListenerService() {
             return
         }
 
-        // 2) Active Media / Music Playback -> push track title & artist straight to FB058
+        // 2) Active Media / Music Playback -> notification fallback only when MediaSession is empty
         val isMedia = extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
             sbn.notification.category == Notification.CATEGORY_TRANSPORT ||
             musicPackages.any { pkg.contains(it, ignoreCase = true) }
@@ -139,13 +368,22 @@ class WatchNotificationListener : NotificationListenerService() {
     }
 
     private fun handleMusicNotification(extras: android.os.Bundle) {
+        val currentCtrl = activeController
+        val sessionTitle = currentCtrl?.metadata?.let { md ->
+            (md.getString(MediaMetadata.METADATA_KEY_TITLE)
+                ?: md.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+                ?: "").trim()
+        }.orEmpty()
+        if (sessionTitle.isNotEmpty()) return
+
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val artist = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
         if (title.isEmpty()) return
 
-        val key = "$title|$artist"
-        if (key == lastMusicKey) return
+        val key = "$title|$artist|true"
+        if (key == lastMusicKey && key == lastBroadcastKey) return
         lastMusicKey = key
+        lastBroadcastKey = key
 
         WatchStateBus.musicTitle = title
         WatchStateBus.musicArtist = artist

@@ -1349,6 +1349,11 @@
     if ($('wkMusicLabel')) {
       $('wkMusicLabel').textContent = ws.musicTitle ? ('🎵 ' + ws.musicTitle) : '🎵 Điều khiển nhạc';
     }
+    if ($('musicHintText')) {
+      $('musicHintText').textContent = !ws.notifAccessEnabled
+        ? '⚠ Cần bật quyền Đọc thông báo (mục Kết nối bên dưới) để tự đọc tên bài từ Spotify / YouTube / Zing MP3.'
+        : 'Mở mục Nhạc (🎵) trên đồng hồ FB058 để xem tên bài & bấm chuyển bài 2 chiều.';
+    }
 
     // Google Maps Turn-by-Turn UI
     if ($('mapsNavToggle')) $('mapsNavToggle').checked = ws.mapsNavEnabled !== false;
@@ -1927,10 +1932,29 @@
     $('wkNextTrackBtn').addEventListener('click', () => runMedia('next', 'Bài tiếp theo'));
     $('pushMusicBtn').addEventListener('click', () => {
       const ws = Watch.getStatus();
-      const t = ws.musicTitle || 'Đang phát nhạc';
-      const a = ws.musicArtist || 'GOOJODOQ AI Fit';
-      const res = Watch.pushMusicToWatch(t, a, ws.musicPlaying);
-      showToast(res.message);
+      const res = Watch.refreshActiveMusic ? Watch.refreshActiveMusic() : { detected: false };
+      if (res && res.detected) {
+        showToast('📡 Đã đọc & đẩy bài đang phát lên màn Nhạc FB058!', 3000);
+      } else if (!ws.notifAccessEnabled) {
+        showToast('⚠ Hãy bật quyền Đọc thông báo trước!', 3500);
+      } else {
+        const t = ws.musicTitle || 'Đang phát nhạc';
+        const a = ws.musicArtist || 'GOOJODOQ AI Fit';
+        Watch.pushMusicToWatch(t, a, ws.musicPlaying);
+        showToast('Đã đẩy tên mẫu lên màn Nhạc FB058 — hãy mở Spotify / YouTube Music / Zing MP3 để tự đọc tên bài thật.', 3500);
+      }
+    });
+    $('pushMusicNotifBtn').addEventListener('click', async () => {
+      if (Watch.refreshActiveMusic) Watch.refreshActiveMusic();
+      const ws = Watch.getStatus();
+      const res = await Watch.pushToWatch({
+        title: '🎵 ' + (ws.musicTitle || 'Đang phát nhạc'),
+        body: ws.musicArtist || 'GOOJODOQ AI Fit • Điều khiển nhạc',
+        header: 'ĐANG PHÁT NHẠC',
+        kind: 'alert'
+      });
+      renderWatchMirrors();
+      showToast('💬 ' + (res && res.label ? res.label : 'Đã đẩy thông báo bài hát lên FB058!'));
     });
 
     // Google Maps Turn-by-Turn controls

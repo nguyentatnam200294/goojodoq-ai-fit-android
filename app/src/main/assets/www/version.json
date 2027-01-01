@@ -1,6 +1,6 @@
 {
-  "appVersion": "2.2.1",
-  "buildTime": "2027-01-02T00:02:00+07:00",
-  "title": "Rung mạnh phân biệt rẽ trái/phải Google Maps",
-  "notes": "Tự rung mạnh đồng hồ FB058 khi sắp rẽ: Trái 1 nhịp, Phải 2 nhịp, Đến nơi/Quay đầu 3 nhịp."
+  "appVersion": "2.2.2",
+  "buildTime": "2027-01-02T00:15:00+07:00",
+  "title": "Sửa lỗi đồng bộ Nghe nhạc 2 chiều (MediaSession)",
+  "notes": "Tự đọc tên bài đang phát từ Spotify / YouTube / Zing MP3 qua MediaSessionManager, chuẩn thứ tự gói tin MoYoung và điều khiển 2 chiều ổn định trên Xiaomi."
 }

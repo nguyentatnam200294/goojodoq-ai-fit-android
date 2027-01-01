@@ -274,13 +274,20 @@ class WatchBleService : Service() {
                 WatchStateBus.musicArtist = artist
                 WatchStateBus.musicPlaying = playing
                 WatchStateBus.emitState()
+                // Verified MoYoung V2 wire order (artist first, then title) with gentle spacing
+                sendCommand(MoyoungProtocol.CMD_SET_MUSIC_STATE, MoyoungProtocol.musicStatePayload(playing), "music_state_pre")
+                val safeArtist = artist.ifBlank { " " }
+                handler.postDelayed({
+                    sendCommand(MoyoungProtocol.CMD_SET_MUSIC_INFO, MoyoungProtocol.musicInfoPayload(safeArtist, true), "music_artist")
+                }, 80L)
                 if (title.isNotBlank()) {
-                    sendCommand(MoyoungProtocol.CMD_SET_MUSIC_INFO, MoyoungProtocol.musicInfoPayload(title, false), "music_title")
+                    handler.postDelayed({
+                        sendCommand(MoyoungProtocol.CMD_SET_MUSIC_INFO, MoyoungProtocol.musicInfoPayload(title, false), "music_title")
+                    }, 160L)
                 }
-                if (artist.isNotBlank()) {
-                    sendCommand(MoyoungProtocol.CMD_SET_MUSIC_INFO, MoyoungProtocol.musicInfoPayload(artist, true), "music_artist")
-                }
-                sendCommand(MoyoungProtocol.CMD_SET_MUSIC_STATE, MoyoungProtocol.musicStatePayload(playing), "music_state")
+                handler.postDelayed({
+                    sendCommand(MoyoungProtocol.CMD_SET_MUSIC_STATE, MoyoungProtocol.musicStatePayload(playing), "music_state_post")
+                }, 240L)
             }
             ACTION_MEDIA_CONTROL -> {
                 val opStr = intent.getStringExtra(EXTRA_OP) ?: "play_pause"
@@ -362,47 +369,65 @@ class WatchBleService : Service() {
     }
 
     private fun handlePhoneMediaOperation(op: Int) {
-        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        WatchStateBus.addLog("info", "Nhận lệnh nhạc op=$op")
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         fun sendMediaKey(keyCode: Int) {
+            if (am == null) return
             val now = SystemClock.uptimeMillis()
             am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
             am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
         }
+        val handledBySession = WatchNotificationListener.dispatchTransportControl(this, op)
         when (op) {
             MoyoungProtocol.OP_PLAY_PAUSE -> {
-                sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-                WatchStateBus.musicPlaying = !WatchStateBus.musicPlaying
+                if (!handledBySession) {
+                    sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                    WatchStateBus.musicPlaying = !WatchStateBus.musicPlaying
+                }
                 WatchStateBus.addLog("ok", "Nhạc: Phát / Tạm dừng")
             }
             MoyoungProtocol.OP_PLAY -> {
-                sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
-                WatchStateBus.musicPlaying = true
+                if (!handledBySession) {
+                    sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
+                    WatchStateBus.musicPlaying = true
+                }
                 WatchStateBus.addLog("ok", "Nhạc: Tiếp tục phát")
             }
             MoyoungProtocol.OP_PAUSE -> {
-                sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
-                WatchStateBus.musicPlaying = false
+                if (!handledBySession) {
+                    sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
+                    WatchStateBus.musicPlaying = false
+                }
                 WatchStateBus.addLog("ok", "Nhạc: Tạm dừng")
             }
             MoyoungProtocol.OP_NEXT -> {
-                sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
+                if (!handledBySession) {
+                    sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
+                }
                 WatchStateBus.addLog("ok", "Nhạc: Bài tiếp theo")
             }
             MoyoungProtocol.OP_PREV -> {
-                sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                if (!handledBySession) {
+                    sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                }
                 WatchStateBus.addLog("ok", "Nhạc: Bài trước")
             }
             MoyoungProtocol.OP_VOL_UP -> {
-                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                am?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
                 WatchStateBus.addLog("ok", "Nhạc: Tăng âm lượng")
             }
             MoyoungProtocol.OP_VOL_DOWN -> {
-                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                am?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
                 WatchStateBus.addLog("ok", "Nhạc: Giảm âm lượng")
             }
         }
         if (WatchStateBus.connected && (op == MoyoungProtocol.OP_PLAY_PAUSE || op == MoyoungProtocol.OP_PLAY || op == MoyoungProtocol.OP_PAUSE)) {
             sendCommand(MoyoungProtocol.CMD_SET_MUSIC_STATE, MoyoungProtocol.musicStatePayload(WatchStateBus.musicPlaying), "music_state_sync")
+        }
+        if (op == MoyoungProtocol.OP_NEXT || op == MoyoungProtocol.OP_PREV || op == MoyoungProtocol.OP_PLAY_PAUSE) {
+            handler.postDelayed({
+                WatchNotificationListener.syncCurrentMediaNow(this, forcePush = true)
+            }, 600L)
         }
         WatchStateBus.emitState()
     }
@@ -709,6 +734,9 @@ class WatchBleService : Service() {
             val autoHr = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getInt(KEY_AUTO_HR, 10)
             sendCommand(MoyoungProtocol.CMD_SET_TIMING_MEASURE_HR, MoyoungProtocol.autoHrPayload(autoHr), "init_auto_hr")
             enqueueStepsAndBatteryRead()
+            handler.postDelayed({
+                WatchNotificationListener.syncCurrentMediaNow(this@WatchBleService, forcePush = true)
+            }, 1200L)
             WatchStateBus.emitState()
         }
 
