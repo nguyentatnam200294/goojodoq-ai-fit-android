@@ -1,6 +1,6 @@
 {
-  "appVersion": "2.2.3",
-  "buildTime": "2027-01-02T00:26:00+07:00",
-  "title": "Tự bật sáng màn đồng hồ hiện bài hát + Đồng bộ âm lượng",
-  "notes": "Tự đánh thức màn FB058 hiện tên bài khi phát/đổi nhạc và đồng bộ mức âm lượng thật từ điện thoại sang tab Nhạc."
+  "appVersion": "2.3.0",
+  "buildTime": "2027-01-02T00:52:00+07:00",
+  "title": "Siêu nâng cấp v2.3.0: Thời tiết, Tìm ĐT, Báo thức & Giấc ngủ",
+  "notes": "Tự đồng bộ thời tiết 7 ngày lên FB058, bấm Tìm điện thoại trên đồng hồ máy tự reo chuông, cài 3 báo thức cổ tay, đồng bộ giấc ngủ + nhắc uống nước."
 }

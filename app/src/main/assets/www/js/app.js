@@ -1368,6 +1368,88 @@
         : 'Bật Google Maps dẫn đường — mỗi lần sắp rẽ, đồng hồ sẽ rung báo ngay.';
     }
 
+    // Find My Phone incoming banner
+    if ($('findPhoneBanner')) {
+      $('findPhoneBanner').classList.toggle('hidden', !ws.findingPhone);
+    }
+
+    // Live Weather Card
+    if ($('weatherTempBadge')) {
+      $('weatherTempBadge').textContent = (typeof ws.weatherTemp === 'number' && ws.weatherTemp > -100)
+        ? (ws.weatherTemp + '°C')
+        : '--°C';
+    }
+    if ($('weatherSummaryText')) {
+      $('weatherSummaryText').textContent = (typeof ws.weatherTemp === 'number' && ws.weatherTemp > -100)
+        ? (ws.weatherCity + ' • ' + (ws.weatherCondition || 'Thời tiết'))
+        : 'Chưa tải thời tiết (' + (ws.weatherCity || 'Hà Nội') + ')';
+    }
+    if ($('weatherSubText')) {
+      if (typeof ws.weatherHigh === 'number' && ws.weatherHigh > -100 && typeof ws.weatherLow === 'number' && ws.weatherLow > -100) {
+        $('weatherSubText').textContent = 'Cao ' + ws.weatherHigh + '°C / Thấp ' + ws.weatherLow + '°C' + (ws.weatherUpdatedAt ? ' • Cập nhật ' + ws.weatherUpdatedAt : '');
+      } else {
+        $('weatherSubText').textContent = 'Tự đồng bộ dự báo 7 ngày & giờ mặt trời mọc/lặn lên FB058.';
+      }
+    }
+    if ($('weatherCityInput') && !$('weatherCityInput').matches(':focus')) {
+      $('weatherCityInput').value = ws.weatherCity || 'Hà Nội';
+    }
+
+    // Sleep Sync & AI Recovery Card
+    if ($('sleepTotalText')) {
+      if (ws.sleepTotalMin > 0) {
+        const sh = Math.floor(ws.sleepTotalMin / 60);
+        const sm = ws.sleepTotalMin % 60;
+        $('sleepTotalText').textContent = sh + ' giờ ' + sm + ' phút' + (ws.sleepUpdatedAt ? ' (' + ws.sleepUpdatedAt + ')' : '');
+      } else {
+        $('sleepTotalText').textContent = 'Chưa có dữ liệu giấc ngủ';
+      }
+    }
+    if ($('sleepBreakdownText')) {
+      $('sleepBreakdownText').textContent = ws.sleepTotalMin > 0
+        ? ('Ngủ sâu: ' + ws.sleepDeepMin + 'p • Ngủ nhẹ: ' + ws.sleepLightMin + 'p • REM: ' + ws.sleepRemMin + 'p')
+        : 'Đeo FB058 khi ngủ rồi bấm Đồng bộ để xem ngủ sâu / ngủ nhẹ / REM.';
+    }
+    if ($('sleepAiTipText')) {
+      if (ws.sleepTotalMin <= 0) {
+        $('sleepAiTipText').textContent = 'AI sẽ tự gợi ý cường độ tập hôm nay dựa trên chất lượng giấc ngủ của bạn.';
+      } else if (ws.sleepTotalMin < 360) {
+        $('sleepAiTipText').textContent = '💡 AI khuyên: Hôm nay ngủ hơi ít (< 6 tiếng) — nên tập nhẹ, kéo giãn và tăng thời gian nghỉ giữa hiệp.';
+      } else if (ws.sleepTotalMin < 450) {
+        $('sleepAiTipText').textContent = '💡 AI khuyên: Ngủ ở mức khá (6–7.5 tiếng) — phù hợp tập giáo án giảm mỡ bình thường hôm nay.';
+      } else {
+        $('sleepAiTipText').textContent = '💡 AI khuyên: Hồi phục tuyệt vời (≥ 7.5 tiếng)! Hôm nay đủ năng lượng để nâng độ khó đốt mỡ mạnh hơn.';
+      }
+    }
+
+    // 3 Hardware Wrist Alarms
+    const alarmsEl = $('watchAlarmsList');
+    if (alarmsEl) {
+      const alarms = Array.isArray(ws.alarms) ? ws.alarms : [];
+      alarmsEl.innerHTML = alarms.map((a) => {
+        const hh = String(a.hour || 0).padStart(2, '0');
+        const mm = String(a.minute || 0).padStart(2, '0');
+        return (
+          '<div class="alarm-row" data-alarm-id="' + Number(a.id) + '" data-alarm-label="' + escapeHtml(a.label || 'Báo thức') + '">' +
+            '<span class="alarm-label">' + escapeHtml(a.label || ('Báo thức ' + (Number(a.id) + 1))) + '</span>' +
+            '<div class="alarm-controls">' +
+              '<input type="time" class="time-input alarm-time-input" value="' + hh + ':' + mm + '" />' +
+              '<label class="switch">' +
+                '<input type="checkbox" class="alarm-enable-toggle"' + (a.enabled ? ' checked' : '') + ' />' +
+                '<span class="slider"></span>' +
+              '</label>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+    }
+    if ($('goalStepsSelect')) {
+      $('goalStepsSelect').value = String(ws.goalSteps || 8000);
+    }
+    if ($('waterReminderSelect')) {
+      $('waterReminderSelect').value = String(ws.waterIntervalMin || 0);
+    }
+
     // Live Fat-Burn Zone Bar on Workout tab
     const zoneBar = $('fatBurnZoneBar');
     const zoneTxt = $('fatBurnZoneText');
@@ -1990,6 +2072,59 @@
     $('testMapsBtn').addEventListener('click', () => {
       const res = Watch.sendTestMapsTurn('right');
       showToast(res.message);
+    });
+
+    // Find My Phone Stop Button
+    $('stopFindPhoneBtn').addEventListener('click', () => {
+      Watch.stopFindPhone();
+      showToast('🔇 Đã tắt chuông tìm điện thoại.');
+    });
+
+    // Weather Sync controls
+    $('syncWeatherBtn').addEventListener('click', () => {
+      const city = ($('weatherCityInput').value || '').trim() || 'Hà Nội';
+      const res = Watch.syncWeather(city);
+      showToast(res.message);
+    });
+    document.querySelectorAll('[data-weather-city]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const city = chip.dataset.weatherCity;
+        $('weatherCityInput').value = city;
+        const res = Watch.syncWeather(city);
+        showToast(res.message);
+      });
+    });
+
+    // Sleep Sync control
+    $('syncSleepBtn').addEventListener('click', () => {
+      const res = Watch.syncSleep();
+      showToast(res.message);
+    });
+
+    // Delegated Wrist Alarms change handler
+    $('watchAlarmsList').addEventListener('change', (e) => {
+      const row = e.target.closest('.alarm-row');
+      if (!row) return;
+      const id = Number(row.dataset.alarmId) || 0;
+      const label = row.dataset.alarmLabel || 'Báo thức';
+      const timeVal = (row.querySelector('.alarm-time-input').value || '07:00').split(':');
+      const hour = parseInt(timeVal[0], 10) || 0;
+      const minute = parseInt(timeVal[1], 10) || 0;
+      const enabled = Boolean(row.querySelector('.alarm-enable-toggle').checked);
+      Watch.setWatchAlarm(id, enabled, hour, minute, label);
+      showToast('⏰ Đã ' + (enabled ? 'bật' : 'tắt') + ' báo thức ' + label + ' (' + String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0') + ') trên FB058!');
+    });
+
+    // Daily Step Goal & Hydration Reminder controls
+    $('goalStepsSelect').addEventListener('change', (e) => {
+      const steps = parseInt(e.target.value, 10) || 8000;
+      Watch.setGoalSteps(steps);
+      showToast('👟 Đã đặt mục tiêu ' + steps.toLocaleString('vi-VN') + ' bước/ngày lên FB058!');
+    });
+    $('waterReminderSelect').addEventListener('change', (e) => {
+      const min = parseInt(e.target.value, 10) || 0;
+      Watch.setWaterReminder(min);
+      showToast(min > 0 ? ('💧 Đã bật nhắc uống nước mỗi ' + min + ' phút (7h–21h)!') : 'Đã tắt nhắc uống nước.');
     });
 
     $('toggleLogsBtn').addEventListener('click', () => {

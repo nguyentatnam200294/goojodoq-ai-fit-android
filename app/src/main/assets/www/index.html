@@ -88,6 +88,15 @@
       <button id="installApkBannerBtn" class="btn btn-primary btn-xs" type="button">Cập nhật</button>
     </div>
 
+    <!-- Incoming Find My Phone Alert Banner -->
+    <div id="findPhoneBanner" class="find-phone-banner hidden" role="alert">
+      <div>
+        <strong>📱 Đồng hồ FB058 đang tìm điện thoại!</strong>
+        <span>Đang đổ chuông &amp; rung để bạn tìm thấy máy.</span>
+      </div>
+      <button id="stopFindPhoneBtn" class="btn btn-danger btn-xs" type="button">🔇 Tắt chuông</button>
+    </div>
+
     <!-- File:// or Info Notice Banner -->
     <div id="envNoticeBanner" class="env-banner hidden" role="status">
       <span id="envNoticeText"></span>
@@ -510,6 +519,72 @@
           </div>
         </div>
 
+        <!-- Live Weather Sync Card (Open-Meteo -> MoYoung V2) -->
+        <div class="card">
+          <div class="section-head" style="margin:0 0 8px;">
+            <h3 class="card-title" style="margin:0;">🌤 Thời tiết trực tiếp FB058</h3>
+            <span class="inline-tag" id="weatherTempBadge">--°C</span>
+          </div>
+          <div class="weather-preview-box">
+            <div class="nav-instr" id="weatherSummaryText">Chưa tải thời tiết</div>
+            <div class="nav-sub" id="weatherSubText">Tự đồng bộ dự báo 7 ngày &amp; giờ mặt trời mọc/lặn lên FB058.</div>
+          </div>
+          <div class="chip-scroll" style="margin:8px 0 6px;">
+            <button class="prompt-chip" type="button" data-weather-city="Hà Nội">Hà Nội</button>
+            <button class="prompt-chip" type="button" data-weather-city="TP.HCM">TP.HCM</button>
+            <button class="prompt-chip" type="button" data-weather-city="Đà Nẵng">Đà Nẵng</button>
+            <button class="prompt-chip" type="button" data-weather-city="Hải Phòng">Hải Phòng</button>
+            <button class="prompt-chip" type="button" data-weather-city="Cần Thơ">Cần Thơ</button>
+          </div>
+          <div class="api-key-row">
+            <input id="weatherCityInput" type="text" placeholder="Thành phố (vd: Hà Nội, Đà Lạt...)" />
+            <button id="syncWeatherBtn" class="btn btn-primary btn-sm" type="button">Cập nhật</button>
+          </div>
+        </div>
+
+        <!-- Sleep Sync & AI Recovery Card -->
+        <div class="card">
+          <div class="section-head" style="margin:0 0 8px;">
+            <h3 class="card-title" style="margin:0;">😴 Giấc ngủ &amp; Hồi phục AI</h3>
+            <button id="syncSleepBtn" class="btn btn-outline btn-xs" type="button">↻ Đồng bộ ngủ</button>
+          </div>
+          <div class="sleep-summary-box">
+            <div class="nav-instr" id="sleepTotalText">Chưa có dữ liệu giấc ngủ</div>
+            <div class="nav-sub" id="sleepBreakdownText">Đeo FB058 khi ngủ rồi bấm Đồng bộ để xem ngủ sâu / ngủ nhẹ / REM.</div>
+          </div>
+          <div id="sleepAiTipText" class="setting-sub" style="margin-top:8px;">AI sẽ tự gợi ý cường độ tập hôm nay dựa trên chất lượng giấc ngủ của bạn.</div>
+        </div>
+
+        <!-- Hardware Wrist Alarms, Step Goal & Hydration Reminder Card -->
+        <div class="card">
+          <h3 class="card-title">⏰ Báo thức cổ tay &amp; Thói quen</h3>
+          <div id="watchAlarmsList" class="alarm-list"></div>
+          <div class="setting-row" style="margin-top:8px;">
+            <div>
+              <div class="setting-name">👟 Mục tiêu bước chân / ngày</div>
+              <div class="setting-sub">Ghi thẳng vào đồng hồ FB058</div>
+            </div>
+            <select id="goalStepsSelect" class="time-input">
+              <option value="6000">6.000 bước</option>
+              <option value="8000" selected>8.000 bước</option>
+              <option value="10000">10.000 bước</option>
+              <option value="12000">12.000 bước</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-name">💧 Nhắc uống nước lên FB058</div>
+              <div class="setting-sub">Tự nhắc từ 7h sáng – 21h tối</div>
+            </div>
+            <select id="waterReminderSelect" class="time-input">
+              <option value="0" selected>Tắt</option>
+              <option value="45">Mỗi 45 phút</option>
+              <option value="60">Mỗi 60 phút</option>
+              <option value="90">Mỗi 90 phút</option>
+            </select>
+          </div>
+        </div>
+
         <!-- Sync mode switcher -->
         <div class="card">
           <h3 class="card-title">Quản lý kết nối FB058 (Thay thế Da Fit)</h3>
@@ -593,7 +668,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <span class="version-badge" id="appVersionLabel">v2.2.1 Native</span>
+            <span class="version-badge" id="appVersionLabel">v2.3.0 Native</span>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>
@@ -601,13 +676,13 @@
           </div>
         </div>
 
-        <!-- 3-step setup guide -->
+        <!-- Native replacement guide -->
         <div class="card guide-card">
-          <h3 class="card-title">3 bước dùng cùng app Da Fit gốc</h3>
+          <h3 class="card-title">Mẹo dùng GOOJODOQ AI Fit thay thế Da Fit</h3>
           <ol class="guide-steps">
-            <li>Giữ nguyên app <strong>Da Fit</strong> kết nối với <strong>GOOJODOQ FB058</strong> như bình thường (không xóa, không tắt nghe gọi).</li>
-            <li>Mở app <strong>GOOJODOQ AI Fit</strong> bằng <strong>Chrome Android</strong> → bấm menu ⋮ → <em>"Thêm vào màn hình chính"</em> và bấm <strong>Bật thông báo Da Fit</strong> ở trên.</li>
-            <li>Vào app <strong>Da Fit → Thông báo → Ứng dụng khác</strong> → bật nhận thông báo từ <strong>Chrome / FB058 AI Fit</strong>. Từ giờ mỗi lần AI nâng cấp bài tập là đồng hồ tự rung hiển thị ngay!</li>
+            <li>Giữ quyền <strong>Đọc thông báo</strong> và tắt tiết kiệm pin Xiaomi cho <strong>GOOJODOQ AI Fit</strong> để BLE giữ kết nối nền 24/7.</li>
+            <li>Bấm <strong>Tìm điện thoại</strong> ngay trên đồng hồ FB058 để máy tự đổ chuông &amp; rung lớn khi để quên.</li>
+            <li>Mỗi lần AI nâng cấp giáo án hoặc có bản APK mới, app sẽ tự báo để bạn bấm <strong>Cập nhật 1 chạm</strong> (giữ nguyên 100% dữ liệu).</li>
           </ol>
           <button id="resetAllBtn" class="btn btn-ghost btn-sm" type="button">↺ Khôi phục giáo án mặc định</button>
         </div>

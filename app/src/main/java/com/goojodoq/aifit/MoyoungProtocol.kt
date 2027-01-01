@@ -26,6 +26,7 @@ object MoyoungProtocol {
     val UUID_CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
     // Command opcodes (MoyoungConstants)
+    const val CMD_SET_ALARM_CLOCK = 17
     const val CMD_SET_GOAL_STEP = 22
     const val CMD_SET_TIMING_MEASURE_HR = 31
     const val CMD_QUERY_TIMING_MEASURE_HR = 47
@@ -33,14 +34,34 @@ object MoyoungProtocol {
     const val CMD_SYNC_SLEEP = 50
     const val CMD_QUERY_PAST_HR_1 = 53
     const val CMD_SEND_MESSAGE = 65
+    const val CMD_SET_WEATHER_FUTURE = 66
+    const val CMD_SET_WEATHER_TODAY = 67
     const val CMD_SET_MUSIC_INFO = 68
+    const val CMD_SET_WEATHER_LOCATION = 69
     const val CMD_FIND_MY_WATCH = 97
+    const val CMD_FIND_MY_PHONE = 98
+    const val CMD_NOTIFY_WEATHER_CHANGE = 100
     const val CMD_NOTIFY_PHONE_OP = 103
     const val CMD_START_STOP_DYNAMIC_HR = 104
     const val CMD_TRIGGER_MEASURE_BP = 105
     const val CMD_TRIGGER_MEASURE_SPO2 = 107
     const val CMD_TRIGGER_MEASURE_HR = 109
     const val CMD_SET_MUSIC_STATE = 123
+    const val CMD_SET_SUNRISE_SUNSET = 181
+    const val CMD_ADVANCED_QUERY = 185 // 0xB9
+
+    const val ARG_ADVANCED_SET_ALARM = 0x05
+    const val ARG_ALARM_SET = 0x00
+
+    // Weather condition IDs (MoyoungConstants)
+    const val WEATHER_CLOUDY = 0
+    const val WEATHER_FOGGY = 1
+    const val WEATHER_OVERCAST = 2
+    const val WEATHER_RAINY = 3
+    const val WEATHER_SNOWY = 4
+    const val WEATHER_SUNNY = 5
+    const val WEATHER_SANDSTORM = 6
+    const val WEATHER_HAZE = 7
 
     // Incoming phone/media operations from watch (CMD_NOTIFY_PHONE_OP)
     const val OP_PLAY_PAUSE = 0
@@ -162,6 +183,163 @@ object MoyoungProtocol {
     /** CMD_QUERY_PAST_HR_1 (53): [index] (0..7) */
     fun pastHrQueryPayload(index: Int = 0): ByteArray = byteArrayOf((index and 0xFF).toByte())
 
+    /** Map Open-Meteo WMO weather code to MoYoung condition ID. */
+    fun wmoToMoyoungWeather(wmo: Int): Int = when (wmo) {
+        0, 1 -> WEATHER_SUNNY
+        2 -> WEATHER_OVERCAST
+        3 -> WEATHER_CLOUDY
+        in 45..48 -> WEATHER_FOGGY
+        in 51..67, in 80..82, in 95..99 -> WEATHER_RAINY
+        in 71..77, in 85..86 -> WEATHER_SNOWY
+        else -> WEATHER_CLOUDY
+    }
+
+    /** Exactly 4 chars, space-padded/truncated, UTF-16 big-endian (8 bytes). */
+    private fun utf16beField4(s: String): ByteArray {
+        val clean = s.trim()
+        val padded = (if (clean.length > 4) clean.substring(0, 4) else clean).padEnd(4, ' ')
+        return padded.toByteArray(Charsets.UTF_16BE)
+    }
+
+    /** CMD_SET_WEATHER_TODAY (67): [0, condId, tempC, lunar[8], city[8]] (19 bytes). */
+    fun weatherTodayPayload(tempC: Int, condId: Int, city: String): ByteArray {
+        return byteArrayOf(
+            0x00,
+            (condId and 0xFF).toByte(),
+            tempC.coerceIn(-128, 127).toByte()
+        ) + utf16beField4("") + utf16beField4(city)
+    }
+
+    /** CMD_SET_WEATHER_LOCATION (69): "HH:mm City" UTF-8. */
+    fun weatherLocationPayload(hhmm: String, city: String): ByteArray {
+        return utf8SafeTruncate("$hhmm $city".trim(), 48)
+    }
+
+    /** CMD_SET_WEATHER_FUTURE (66): 24 bytes [todayCond, todayTemp, todayTemp] + 7*(cond, high, low). */
+    fun weatherForecastPayload(
+        todayCond: Int,
+        todayTempC: Int,
+        days: List<Triple<Int, Int, Int>>
+    ): ByteArray {
+        val out = ArrayList<Byte>(24)
+        out.add((todayCond and 0xFF).toByte())
+        val t = todayTempC.coerceIn(-128, 127).toByte()
+        out.add(t)
+        out.add(t)
+        for (i in 0 until 7) {
+            if (i < days.size) {
+                val (cond, high, low) = days[i]
+                out.add((cond and 0xFF).toByte())
+                out.add(high.coerceIn(-128, 127).toByte())
+                out.add(low.coerceIn(-128, 127).toByte())
+            } else {
+                out.add(WEATHER_HAZE.toByte())
+                out.add((-100).toByte())
+                out.add((-100).toByte())
+            }
+        }
+        return out.toByteArray()
+    }
+
+    /** CMD_SET_SUNRISE_SUNSET (181): [0, cond, temp, 0, 0, srH, srM, ssH, ssM] + city UTF-8. */
+    fun sunriseSunsetPayload(
+        condId: Int,
+        tempC: Int,
+        srH: Int,
+        srM: Int,
+        ssH: Int,
+        ssM: Int,
+        city: String
+    ): ByteArray {
+        return byteArrayOf(
+            0x00,
+            (condId and 0xFF).toByte(),
+            tempC.coerceIn(-128, 127).toByte(),
+            0x00,
+            0x00,
+            (srH and 0xFF).toByte(),
+            (srM and 0xFF).toByte(),
+            (ssH and 0xFF).toByte(),
+            (ssM and 0xFF).toByte()
+        ) + utf8SafeTruncate(city, 40)
+    }
+
+    /** CMD_SET_ALARM_CLOCK (17) legacy 8-byte payload. */
+    fun alarmLegacyPayload(
+        slotId: Int,
+        enabled: Boolean,
+        hour: Int,
+        minute: Int,
+        repeatMask: Int = 127
+    ): ByteArray {
+        val repeatType = when (repeatMask) {
+            0 -> 0
+            127 -> 1
+            else -> 2
+        }
+        return byteArrayOf(
+            (slotId.coerceIn(0, 7) and 0xFF).toByte(),
+            if (enabled) 1 else 0,
+            repeatType.toByte(),
+            hour.coerceIn(0, 23).toByte(),
+            minute.coerceIn(0, 59).toByte(),
+            0,
+            0,
+            (repeatMask and 0x7F).toByte()
+        )
+    }
+
+    /** CMD_ADVANCED_QUERY (0xB9) new 10-byte alarm payload. */
+    fun alarmAdvancedPayload(
+        slotId: Int,
+        enabled: Boolean,
+        hour: Int,
+        minute: Int,
+        repeatMask: Int = 127
+    ): ByteArray {
+        return byteArrayOf(ARG_ADVANCED_SET_ALARM.toByte(), ARG_ALARM_SET.toByte()) +
+            alarmLegacyPayload(slotId, enabled, hour, minute, repeatMask)
+    }
+
+    /** CMD_FIND_MY_PHONE (98) outgoing stop payload. */
+    fun findPhoneStopPayload(): ByteArray = byteArrayOf(0xFF.toByte())
+
+    data class SleepSummary(
+        val totalMin: Int,
+        val deepMin: Int,
+        val lightMin: Int,
+        val remMin: Int
+    )
+
+    /** Parse CMD_SYNC_SLEEP (50) triples: (type, start_h, start_m). */
+    fun parseSleepPayload(payload: ByteArray): SleepSummary? {
+        if (payload.size < 6 || payload.size % 3 != 0) return null
+        val count = payload.size / 3
+        var deep = 0
+        var light = 0
+        var rem = 0
+        for (i in 0 until count - 1) {
+            val type = payload[i * 3].toInt() and 0xFF
+            val h1 = payload[i * 3 + 1].toInt() and 0xFF
+            val m1 = payload[i * 3 + 2].toInt() and 0xFF
+            val h2 = payload[(i + 1) * 3 + 1].toInt() and 0xFF
+            val m2 = payload[(i + 1) * 3 + 2].toInt() and 0xFF
+            if (h1 > 23 || m1 > 59 || h2 > 23 || m2 > 59) continue
+            val t1 = h1 * 60 + m1
+            var t2 = h2 * 60 + m2
+            if (t2 < t1) t2 += 1440
+            val dur = t2 - t1
+            if (dur <= 0 || dur > 600) continue
+            when (type) {
+                2 -> deep += dur
+                1 -> light += dur
+                3 -> rem += dur
+            }
+        }
+        val total = deep + light + rem
+        return if (total > 0) SleepSummary(total, deep, light, rem) else null
+    }
+
     fun notifyPayload(title: String, body: String, type: Int = NOTIFY_OTHER): ByteArray {
         val cleanTitle = title.replace("\n", " ").trim().take(32)
         val cleanBody = body.trim().take(220)
@@ -212,6 +390,9 @@ object MoyoungProtocol {
         data class SpO2(val percent: Int) : WatchEvent()
         data class BloodPressure(val systolic: Int, val diastolic: Int) : WatchEvent()
         data class PhoneOperation(val op: Int) : WatchEvent()
+        data class FindPhone(val start: Boolean) : WatchEvent()
+        object WeatherRequest : WatchEvent()
+        data class SleepData(val summary: SleepSummary) : WatchEvent()
         data class RawFrame(val cmd: Int, val payload: ByteArray) : WatchEvent()
     }
 
@@ -262,6 +443,15 @@ object MoyoungProtocol {
                 } else {
                     WatchEvent.RawFrame(cmd, payload)
                 }
+            }
+            CMD_FIND_MY_PHONE -> {
+                val start = payload.isEmpty() || (payload[0].toInt() and 0xFF) == 0
+                WatchEvent.FindPhone(start)
+            }
+            CMD_NOTIFY_WEATHER_CHANGE -> WatchEvent.WeatherRequest
+            CMD_SYNC_SLEEP -> {
+                val summary = parseSleepPayload(payload)
+                if (summary != null) WatchEvent.SleepData(summary) else WatchEvent.RawFrame(cmd, payload)
             }
             else -> WatchEvent.RawFrame(cmd, payload)
         }

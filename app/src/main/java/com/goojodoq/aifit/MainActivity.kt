@@ -443,6 +443,41 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         }
 
         @JavascriptInterface
+        fun syncWeather(city: String) {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SYNC_WEATHER) {
+                putExtra(WatchBleService.EXTRA_CITY, city)
+            }
+        }
+
+        @JavascriptInterface
+        fun stopFindPhone() {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_STOP_FIND_PHONE)
+        }
+
+        @JavascriptInterface
+        fun setWatchAlarm(id: Int, enabled: Boolean, hour: Int, minute: Int, label: String) {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SET_ALARM) {
+                putExtra(WatchBleService.EXTRA_ALARM_ID, id)
+                putExtra(WatchBleService.EXTRA_ENABLED, enabled)
+                putExtra(WatchBleService.EXTRA_HOUR, hour)
+                putExtra(WatchBleService.EXTRA_MINUTE, minute)
+                putExtra(WatchBleService.EXTRA_LABEL, label)
+            }
+        }
+
+        @JavascriptInterface
+        fun syncSleep() {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SYNC_SLEEP)
+        }
+
+        @JavascriptInterface
+        fun setWaterReminder(minutes: Int) {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SET_WATER_INTERVAL) {
+                putExtra(WatchBleService.EXTRA_MINUTES, minutes)
+            }
+        }
+
+        @JavascriptInterface
         fun openGoogleMapsNav(destination: String) {
             runOnUiThread {
                 val dest = destination.trim().ifEmpty { "Phòng gym gần đây" }

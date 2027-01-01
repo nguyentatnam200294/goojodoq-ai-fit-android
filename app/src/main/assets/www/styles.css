@@ -2053,3 +2053,71 @@ button, input, select {
   background: linear-gradient(90deg, var(--teal-bright), var(--lime));
   transition: width 0.2s ease;
 }
+
+.find-phone-banner {
+  margin: 10px 14px 0;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.28), rgba(249, 115, 22, 0.22));
+  border: 1px solid rgba(248, 113, 113, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.find-phone-banner strong {
+  display: block;
+  font-size: 0.82rem;
+  color: #fee2e2;
+}
+
+.find-phone-banner span {
+  display: block;
+  font-size: 0.71rem;
+  color: #fecaca;
+  margin-top: 1px;
+}
+
+.weather-preview-box {
+  background: rgba(250, 204, 21, 0.08);
+  border: 1px solid rgba(250, 204, 21, 0.26);
+  border-radius: 12px;
+  padding: 9px 11px;
+}
+
+.sleep-summary-box {
+  background: rgba(129, 140, 248, 0.1);
+  border: 1px solid rgba(129, 140, 248, 0.3);
+  border-radius: 12px;
+  padding: 9px 11px;
+}
+
+.alarm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.alarm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid var(--border);
+}
+
+.alarm-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.alarm-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

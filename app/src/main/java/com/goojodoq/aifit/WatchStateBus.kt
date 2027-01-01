@@ -63,6 +63,23 @@ object WatchStateBus {
     var navSubtext: String = ""
     var navUpdatedAt: String = ""
 
+    // Weather, Sleep, Find Phone, Goals, Hydration & Alarms (v2.3.0)
+    var weatherCity: String = "Hà Nội"
+    var weatherTemp: Int = -999
+    var weatherCondition: String = ""
+    var weatherHigh: Int = -999
+    var weatherLow: Int = -999
+    var weatherUpdatedAt: String = ""
+    var sleepTotalMin: Int = 0
+    var sleepDeepMin: Int = 0
+    var sleepLightMin: Int = 0
+    var sleepRemMin: Int = 0
+    var sleepUpdatedAt: String = ""
+    var findingPhone: Boolean = false
+    var goalSteps: Int = 8000
+    var waterIntervalMin: Int = 0
+    var alarmsJson: String = "[{\"id\":0,\"enabled\":false,\"hour\":6,\"minute\":30,\"label\":\"Dậy sớm\"},{\"id\":1,\"enabled\":false,\"hour\":18,\"minute\":0,\"label\":\"Tập luyện\"},{\"id\":2,\"enabled\":false,\"hour\":23,\"minute\":0,\"label\":\"Đi ngủ\"}]"
+
     private val scannedMap = LinkedHashMap<String, ScannedDevice>()
     private val logs = ArrayDeque<LogItem>()
     private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
@@ -131,6 +148,21 @@ object WatchStateBus {
             root.put("navInstruction", navInstruction)
             root.put("navSubtext", navSubtext)
             root.put("navUpdatedAt", navUpdatedAt)
+            root.put("weatherCity", weatherCity)
+            root.put("weatherTemp", weatherTemp)
+            root.put("weatherCondition", weatherCondition)
+            root.put("weatherHigh", weatherHigh)
+            root.put("weatherLow", weatherLow)
+            root.put("weatherUpdatedAt", weatherUpdatedAt)
+            root.put("sleepTotalMin", sleepTotalMin)
+            root.put("sleepDeepMin", sleepDeepMin)
+            root.put("sleepLightMin", sleepLightMin)
+            root.put("sleepRemMin", sleepRemMin)
+            root.put("sleepUpdatedAt", sleepUpdatedAt)
+            root.put("findingPhone", findingPhone)
+            root.put("goalSteps", goalSteps)
+            root.put("waterIntervalMin", waterIntervalMin)
+            root.put("alarmsJson", alarmsJson)
 
             val devArr = JSONArray()
             scannedMap.values.sortedByDescending { it.rssi }.take(20).forEach { d ->

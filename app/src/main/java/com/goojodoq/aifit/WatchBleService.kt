@@ -24,6 +24,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioManager
+import android.media.Ringtone
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -36,7 +38,13 @@ import android.os.VibratorManager
 import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
 import java.util.ArrayDeque
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 /**
  * 24/7 Foreground BLE Service replacing Da Fit for GOOJODOQ FB058 (MoYoung V2 0xFEEA).
@@ -56,6 +64,9 @@ class WatchBleService : Service() {
         const val KEY_MAPS_VIBRATE = "maps_vibrate_enabled"
         const val KEY_MUSIC_AUTO_POPUP = "music_auto_popup"
         const val KEY_GOAL_STEPS = "goal_steps"
+        const val KEY_WEATHER_CITY = "weather_city"
+        const val KEY_WATER_INTERVAL = "water_interval_min"
+        const val KEY_ALARMS_JSON = "watch_alarms_json"
         const val DEFAULT_MAC = "AF:57:10:EA:15:F3"
 
         const val ACTION_START = "com.goojodoq.aifit.START"
@@ -79,6 +90,11 @@ class WatchBleService : Service() {
         const val ACTION_SYNC_MUSIC_INFO = "com.goojodoq.aifit.SYNC_MUSIC_INFO"
         const val ACTION_MEDIA_CONTROL = "com.goojodoq.aifit.MEDIA_CONTROL"
         const val ACTION_QUERY_PAST_HR = "com.goojodoq.aifit.QUERY_PAST_HR"
+        const val ACTION_SYNC_WEATHER = "com.goojodoq.aifit.SYNC_WEATHER"
+        const val ACTION_STOP_FIND_PHONE = "com.goojodoq.aifit.STOP_FIND_PHONE"
+        const val ACTION_SET_ALARM = "com.goojodoq.aifit.SET_ALARM"
+        const val ACTION_SYNC_SLEEP = "com.goojodoq.aifit.SYNC_SLEEP"
+        const val ACTION_SET_WATER_INTERVAL = "com.goojodoq.aifit.SET_WATER_INTERVAL"
         const val ACTION_SEND_RAW = "com.goojodoq.aifit.SEND_RAW"
 
         const val EXTRA_ALL_DEVICES = "all_devices"
@@ -93,6 +109,11 @@ class WatchBleService : Service() {
         const val EXTRA_OP = "op"
         const val EXTRA_TYPE = "type"
         const val EXTRA_VIBRATE_COUNT = "vibrate_count"
+        const val EXTRA_CITY = "city"
+        const val EXTRA_ALARM_ID = "alarm_id"
+        const val EXTRA_HOUR = "hour"
+        const val EXTRA_MINUTE = "minute"
+        const val EXTRA_LABEL = "label"
         const val EXTRA_HEX = "hex"
 
         fun dispatch(context: Context, action: String, extras: (Intent.() -> Unit)? = null) {
@@ -130,11 +151,36 @@ class WatchBleService : Service() {
     private var isScanning = false
     private var lastPopupMusicKey = ""
     private var lastPopupMusicAt = 0L
+    private var findPhoneRingtone: Ringtone? = null
+    private var lastWeatherSyncAt = 0L
+    private var lastWaterReminderAt = 0L
+
+    private val stopFindPhoneRunnable = Runnable { stopFindPhoneAlert(sendStopToWatch = false) }
 
     private val periodicPoll = object : Runnable {
         override fun run() {
             if (WatchStateBus.connected) {
                 enqueueStepsAndBatteryRead()
+                val now = System.currentTimeMillis()
+                if (now - lastWeatherSyncAt >= 30 * 60_000L) {
+                    syncWeatherToWatch(WatchStateBus.weatherCity)
+                }
+                if (WatchStateBus.waterIntervalMin > 0) {
+                    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                    if (hour in 7..21) {
+                        if (lastWaterReminderAt == 0L) {
+                            lastWaterReminderAt = now
+                        } else if (now - lastWaterReminderAt >= WatchStateBus.waterIntervalMin * 60_000L) {
+                            lastWaterReminderAt = now
+                            sendCommand(
+                                MoyoungProtocol.CMD_SEND_MESSAGE,
+                                MoyoungProtocol.notifyPayload("💧 Uống nước!", "Uống 1 ly 250ml để đốt mỡ & giữ sức tập nhé!", MoyoungProtocol.NOTIFY_OTHER),
+                                "water_reminder"
+                            )
+                            WatchStateBus.addLog("ok", "Đã nhắc uống nước lên đồng hồ FB058.")
+                        }
+                    }
+                }
             }
             handler.postDelayed(this, 60_000L)
         }
@@ -159,6 +205,7 @@ class WatchBleService : Service() {
     }
 
     override fun onDestroy() {
+        stopFindPhoneAlert(sendStopToWatch = false)
         handler.removeCallbacksAndMessages(null)
         stopBleScan()
         closeGatt()
@@ -250,6 +297,8 @@ class WatchBleService : Service() {
             ACTION_SET_GOAL_STEPS -> {
                 val steps = intent.getIntExtra(EXTRA_STEPS, 8000)
                 getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putInt(KEY_GOAL_STEPS, steps).apply()
+                WatchStateBus.goalSteps = steps
+                WatchStateBus.emitState()
                 sendCommand(MoyoungProtocol.CMD_SET_GOAL_STEP, MoyoungProtocol.goalStepsPayload(steps), "goal_steps")
             }
             ACTION_SEND_NOTIF -> {
@@ -328,6 +377,33 @@ class WatchBleService : Service() {
                 sendCommand(MoyoungProtocol.CMD_QUERY_PAST_HR_1, MoyoungProtocol.pastHrQueryPayload(0), "query_past_hr")
                 WatchStateBus.addLog("info", "Đã yêu cầu đồng bộ lịch sử nhịp tim 5 phút/lần từ FB058.")
             }
+            ACTION_SYNC_WEATHER -> {
+                val city = intent.getStringExtra(EXTRA_CITY)?.takeIf { it.isNotBlank() } ?: WatchStateBus.weatherCity
+                syncWeatherToWatch(city)
+            }
+            ACTION_STOP_FIND_PHONE -> {
+                stopFindPhoneAlert(sendStopToWatch = true)
+            }
+            ACTION_SET_ALARM -> {
+                val slotId = intent.getIntExtra(EXTRA_ALARM_ID, 0).coerceIn(0, 2)
+                val enabled = intent.getBooleanExtra(EXTRA_ENABLED, false)
+                val hour = intent.getIntExtra(EXTRA_HOUR, 7).coerceIn(0, 23)
+                val minute = intent.getIntExtra(EXTRA_MINUTE, 0).coerceIn(0, 59)
+                val label = intent.getStringExtra(EXTRA_LABEL) ?: "Báo thức"
+                updateAndPushAlarm(slotId, enabled, hour, minute, label)
+            }
+            ACTION_SYNC_SLEEP -> {
+                sendCommand(MoyoungProtocol.CMD_SYNC_SLEEP, ByteArray(0), "sync_sleep")
+                WatchStateBus.addLog("info", "Đang kéo dữ liệu giấc ngủ từ GOOJODOQ FB058...")
+            }
+            ACTION_SET_WATER_INTERVAL -> {
+                val min = intent.getIntExtra(EXTRA_MINUTES, 0).coerceIn(0, 240)
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putInt(KEY_WATER_INTERVAL, min).apply()
+                WatchStateBus.waterIntervalMin = min
+                lastWaterReminderAt = System.currentTimeMillis()
+                WatchStateBus.emitState()
+                WatchStateBus.addLog("ok", if (min > 0) "Đã bật nhắc uống nước mỗi $min phút (7h–21h)." else "Đã tắt nhắc uống nước.")
+            }
             ACTION_SEND_RAW -> {
                 val hex = intent.getStringExtra(EXTRA_HEX) ?: ""
                 val bytes = MoyoungProtocol.hexToBytes(hex)
@@ -352,6 +428,184 @@ class WatchBleService : Service() {
         WatchStateBus.mapsNavEnabled = prefs.getBoolean(KEY_MAPS_NAV, true)
         WatchStateBus.mapsVibrateEnabled = prefs.getBoolean(KEY_MAPS_VIBRATE, true)
         WatchStateBus.musicAutoPopup = prefs.getBoolean(KEY_MUSIC_AUTO_POPUP, true)
+        WatchStateBus.weatherCity = prefs.getString(KEY_WEATHER_CITY, "Hà Nội") ?: "Hà Nội"
+        WatchStateBus.goalSteps = prefs.getInt(KEY_GOAL_STEPS, 8000)
+        WatchStateBus.waterIntervalMin = prefs.getInt(KEY_WATER_INTERVAL, 0)
+        val savedAlarms = prefs.getString(KEY_ALARMS_JSON, null)
+        if (!savedAlarms.isNullOrBlank()) {
+            WatchStateBus.alarmsJson = savedAlarms
+        }
+    }
+
+    private fun syncWeatherToWatch(city: String) {
+        val cleanCity = city.trim().ifEmpty { "Hà Nội" }
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putString(KEY_WEATHER_CITY, cleanCity).apply()
+        WatchStateBus.weatherCity = cleanCity
+        WatchStateBus.emitState()
+
+        WeatherSyncHelper.fetchWeatherAsync(cleanCity) { data, err ->
+            handler.post {
+                if (data == null) {
+                    WatchStateBus.addLog("warn", "Lỗi tải thời tiết ($cleanCity): ${err ?: "không rõ"}")
+                    return@post
+                }
+                WatchStateBus.weatherCity = data.city
+                WatchStateBus.weatherTemp = data.tempC
+                WatchStateBus.weatherCondition = data.condLabel
+                WatchStateBus.weatherHigh = data.highC
+                WatchStateBus.weatherLow = data.lowC
+                WatchStateBus.weatherUpdatedAt = data.updatedAt
+                lastWeatherSyncAt = System.currentTimeMillis()
+                WatchStateBus.emitState()
+
+                if (WatchStateBus.connected) {
+                    sendCommand(
+                        MoyoungProtocol.CMD_SET_WEATHER_TODAY,
+                        MoyoungProtocol.weatherTodayPayload(data.tempC, data.condId, data.city),
+                        "weather_today"
+                    )
+                    handler.postDelayed({
+                        sendCommand(
+                            MoyoungProtocol.CMD_SET_SUNRISE_SUNSET,
+                            MoyoungProtocol.sunriseSunsetPayload(data.condId, data.tempC, data.sunriseH, data.sunriseM, data.sunsetH, data.sunsetM, data.city),
+                            "weather_sun"
+                        )
+                    }, 90L)
+                    handler.postDelayed({
+                        sendCommand(
+                            MoyoungProtocol.CMD_SET_WEATHER_LOCATION,
+                            MoyoungProtocol.weatherLocationPayload(data.updatedAt, data.city),
+                            "weather_loc"
+                        )
+                    }, 180L)
+                    handler.postDelayed({
+                        sendCommand(
+                            MoyoungProtocol.CMD_SET_WEATHER_FUTURE,
+                            MoyoungProtocol.weatherForecastPayload(data.condId, data.tempC, data.days),
+                            "weather_future"
+                        )
+                    }, 270L)
+                    WatchStateBus.addLog("ok", "Thời tiết ${data.city}: ${data.tempC}°C (${data.condLabel}) → đã đẩy lên FB058!")
+                } else {
+                    WatchStateBus.addLog("info", "Đã tải thời tiết ${data.city}: ${data.tempC}°C (chờ kết nối BLE để đẩy).")
+                }
+            }
+        }
+    }
+
+    private fun updateAndPushAlarm(slotId: Int, enabled: Boolean, hour: Int, minute: Int, label: String) {
+        try {
+            val arr = JSONArray(WatchStateBus.alarmsJson)
+            var found = false
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                if (obj.optInt("id", i) == slotId) {
+                    obj.put("enabled", enabled)
+                    obj.put("hour", hour)
+                    obj.put("minute", minute)
+                    if (label.isNotBlank()) obj.put("label", label)
+                    found = true
+                    break
+                }
+            }
+            if (!found) {
+                arr.put(JSONObject().apply {
+                    put("id", slotId)
+                    put("enabled", enabled)
+                    put("hour", hour)
+                    put("minute", minute)
+                    put("label", label)
+                })
+            }
+            val updated = arr.toString()
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putString(KEY_ALARMS_JSON, updated).apply()
+            WatchStateBus.alarmsJson = updated
+            WatchStateBus.emitState()
+        } catch (_: Exception) {
+            // ignore JSON update errors
+        }
+
+        if (WatchStateBus.connected) {
+            sendCommand(
+                MoyoungProtocol.CMD_SET_ALARM_CLOCK,
+                MoyoungProtocol.alarmLegacyPayload(slotId, enabled, hour, minute, 127),
+                "alarm_legacy_$slotId"
+            )
+            handler.postDelayed({
+                sendCommand(
+                    MoyoungProtocol.CMD_ADVANCED_QUERY,
+                    MoyoungProtocol.alarmAdvancedPayload(slotId, enabled, hour, minute, 127),
+                    "alarm_adv_$slotId"
+                )
+            }, 90L)
+            val hhmm = "%02d:%02d".format(hour, minute)
+            WatchStateBus.addLog("ok", "Đã ${if (enabled) "bật" else "tắt"} báo thức #$slotId lúc $hhmm trên FB058.")
+        } else {
+            WatchStateBus.addLog("info", "Đã lưu báo thức (sẽ đồng bộ khi kết nối BLE).")
+        }
+    }
+
+    private fun startFindPhoneAlert() {
+        handler.removeCallbacks(stopFindPhoneRunnable)
+        WatchStateBus.findingPhone = true
+        WatchStateBus.addLog("warn", "Đồng hồ FB058 đang tìm điện thoại!")
+        WatchStateBus.emitState()
+        try {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+            findPhoneRingtone?.stop()
+            val rt = RingtoneManager.getRingtone(this, uri)
+            findPhoneRingtone = rt
+            rt?.play()
+        } catch (_: Exception) {
+            // ignore ringtone issues
+        }
+        try {
+            val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            if (vibrator != null && vibrator.hasVibrator()) {
+                val pattern = longArrayOf(0, 500, 300, 500, 300, 500)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0))
+                } else {
+                    @Suppress("DEPRECATION")
+                    vibrator.vibrate(pattern, 0)
+                }
+            }
+        } catch (_: Exception) {
+            // ignore vibrator issues
+        }
+        handler.postDelayed(stopFindPhoneRunnable, 25_000L)
+    }
+
+    private fun stopFindPhoneAlert(sendStopToWatch: Boolean) {
+        handler.removeCallbacks(stopFindPhoneRunnable)
+        val wasFinding = WatchStateBus.findingPhone
+        WatchStateBus.findingPhone = false
+        try {
+            findPhoneRingtone?.stop()
+        } catch (_: Exception) { /* ignore */ }
+        findPhoneRingtone = null
+        try {
+            val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            vibrator?.cancel()
+        } catch (_: Exception) { /* ignore */ }
+        if (sendStopToWatch && WatchStateBus.connected) {
+            sendCommand(MoyoungProtocol.CMD_FIND_MY_PHONE, MoyoungProtocol.findPhoneStopPayload(), "find_phone_stop")
+        }
+        if (wasFinding) {
+            WatchStateBus.addLog("ok", "Đã tắt chuông Tìm điện thoại.")
+            WatchStateBus.emitState()
+        }
     }
 
     private fun sendCurrentVolumeToWatch() {
@@ -772,6 +1026,14 @@ class WatchBleService : Service() {
             handler.postDelayed({
                 WatchNotificationListener.syncCurrentMediaNow(this@WatchBleService, forcePush = true)
             }, 1200L)
+            handler.postDelayed({
+                syncWeatherToWatch(WatchStateBus.weatherCity)
+            }, 2500L)
+            handler.postDelayed({
+                if (WatchStateBus.connected) {
+                    sendCommand(MoyoungProtocol.CMD_SYNC_SLEEP, ByteArray(0), "init_sync_sleep")
+                }
+            }, 3500L)
             WatchStateBus.emitState()
         }
 
@@ -884,6 +1146,25 @@ class WatchBleService : Service() {
                         }
                         is MoyoungProtocol.WatchEvent.PhoneOperation -> {
                             handlePhoneMediaOperation(ev.op)
+                        }
+                        is MoyoungProtocol.WatchEvent.FindPhone -> {
+                            if (ev.start && !WatchStateBus.findingPhone) {
+                                startFindPhoneAlert()
+                            } else {
+                                stopFindPhoneAlert(sendStopToWatch = false)
+                            }
+                        }
+                        is MoyoungProtocol.WatchEvent.WeatherRequest -> {
+                            WatchStateBus.addLog("info", "Đồng hồ yêu cầu cập nhật thời tiết → đang tải lại...")
+                            syncWeatherToWatch(WatchStateBus.weatherCity)
+                        }
+                        is MoyoungProtocol.WatchEvent.SleepData -> {
+                            WatchStateBus.sleepTotalMin = ev.summary.totalMin
+                            WatchStateBus.sleepDeepMin = ev.summary.deepMin
+                            WatchStateBus.sleepLightMin = ev.summary.lightMin
+                            WatchStateBus.sleepRemMin = ev.summary.remMin
+                            WatchStateBus.sleepUpdatedAt = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+                            WatchStateBus.addLog("ok", "Giấc ngủ: ${ev.summary.totalMin / 60}g${ev.summary.totalMin % 60}p (Sâu ${ev.summary.deepMin}p / Nhẹ ${ev.summary.lightMin}p)")
                         }
                         is MoyoungProtocol.WatchEvent.RawFrame -> {
                             WatchStateBus.addLog("info", "RX cmd=0x${"%02X".format(ev.cmd)} (${ev.payload.size}B): ${MoyoungProtocol.bytesToHex(ev.payload)}")

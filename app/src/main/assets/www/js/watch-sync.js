@@ -38,6 +38,25 @@
     navInstruction: '',
     navSubtext: '',
     navUpdatedAt: '',
+    weatherCity: 'Hà Nội',
+    weatherTemp: -999,
+    weatherCondition: '',
+    weatherHigh: -999,
+    weatherLow: -999,
+    weatherUpdatedAt: '',
+    sleepTotalMin: 0,
+    sleepDeepMin: 0,
+    sleepLightMin: 0,
+    sleepRemMin: 0,
+    sleepUpdatedAt: '',
+    findingPhone: false,
+    goalSteps: 8000,
+    waterIntervalMin: 0,
+    alarms: [
+      { id: 0, enabled: false, hour: 6, minute: 30, label: 'Dậy sớm' },
+      { id: 1, enabled: false, hour: 18, minute: 0, label: 'Tập luyện' },
+      { id: 2, enabled: false, hour: 23, minute: 0, label: 'Đi ngủ' }
+    ],
     scannedDevices: [],
     listeners: new Set(),
     logListeners: new Set()
@@ -98,6 +117,28 @@
       state.navInstruction = String(s.navInstruction || '');
       state.navSubtext = String(s.navSubtext || '');
       state.navUpdatedAt = String(s.navUpdatedAt || '');
+      if (s.weatherCity) state.weatherCity = String(s.weatherCity);
+      if (typeof s.weatherTemp === 'number') state.weatherTemp = s.weatherTemp;
+      state.weatherCondition = String(s.weatherCondition || '');
+      if (typeof s.weatherHigh === 'number') state.weatherHigh = s.weatherHigh;
+      if (typeof s.weatherLow === 'number') state.weatherLow = s.weatherLow;
+      state.weatherUpdatedAt = String(s.weatherUpdatedAt || '');
+      state.sleepTotalMin = Number(s.sleepTotalMin) || 0;
+      state.sleepDeepMin = Number(s.sleepDeepMin) || 0;
+      state.sleepLightMin = Number(s.sleepLightMin) || 0;
+      state.sleepRemMin = Number(s.sleepRemMin) || 0;
+      state.sleepUpdatedAt = String(s.sleepUpdatedAt || '');
+      state.findingPhone = Boolean(s.findingPhone);
+      state.goalSteps = Number(s.goalSteps) || 8000;
+      state.waterIntervalMin = Number(s.waterIntervalMin) || 0;
+      if (s.alarmsJson) {
+        try {
+          const parsedAlarms = JSON.parse(s.alarmsJson);
+          if (Array.isArray(parsedAlarms) && parsedAlarms.length) {
+            state.alarms = parsedAlarms;
+          }
+        } catch (e) { /* ignore */ }
+      }
       state.scannedDevices = Array.isArray(s.scannedDevices) ? s.scannedDevices : [];
       emit();
     } catch (e) {
@@ -154,6 +195,21 @@
       navInstruction: state.navInstruction,
       navSubtext: state.navSubtext,
       navUpdatedAt: state.navUpdatedAt,
+      weatherCity: state.weatherCity,
+      weatherTemp: state.weatherTemp,
+      weatherCondition: state.weatherCondition,
+      weatherHigh: state.weatherHigh,
+      weatherLow: state.weatherLow,
+      weatherUpdatedAt: state.weatherUpdatedAt,
+      sleepTotalMin: state.sleepTotalMin,
+      sleepDeepMin: state.sleepDeepMin,
+      sleepLightMin: state.sleepLightMin,
+      sleepRemMin: state.sleepRemMin,
+      sleepUpdatedAt: state.sleepUpdatedAt,
+      findingPhone: state.findingPhone,
+      goalSteps: state.goalSteps,
+      waterIntervalMin: state.waterIntervalMin,
+      alarms: state.alarms,
       scannedDevices: state.scannedDevices,
       isSecure: true,
       supportsBle: hasNative(),
@@ -334,6 +390,34 @@
     return { ok: true, message: 'Đang đồng bộ lịch sử nhịp tim từ FB058...' };
   }
 
+  function syncWeather(city) {
+    if (!hasNative()) return { ok: false, message: 'Cần app Android APK.' };
+    global.AndroidWatch.syncWeather(String(city || 'Hà Nội'));
+    return { ok: true, message: 'Đang tải thời tiết ' + (city || 'Hà Nội') + ' & đẩy lên FB058...' };
+  }
+
+  function stopFindPhone() {
+    if (!hasNative()) return;
+    global.AndroidWatch.stopFindPhone();
+  }
+
+  function setWatchAlarm(id, enabled, hour, minute, label) {
+    if (!hasNative()) return { ok: false, message: 'Cần app Android APK.' };
+    global.AndroidWatch.setWatchAlarm(Number(id) || 0, Boolean(enabled), Number(hour) || 0, Number(minute) || 0, String(label || 'Báo thức'));
+    return { ok: true };
+  }
+
+  function syncSleep() {
+    if (!hasNative()) return { ok: false, message: 'Cần app Android APK.' };
+    global.AndroidWatch.syncSleep();
+    return { ok: true, message: 'Đang đồng bộ dữ liệu giấc ngủ từ FB058...' };
+  }
+
+  function setWaterReminder(minutes) {
+    if (!hasNative()) return;
+    global.AndroidWatch.setWaterReminder(Number(minutes) || 0);
+  }
+
   function openGoogleMapsNav(destination) {
     if (!hasNative()) return { ok: false, message: 'Cần app Android APK.' };
     global.AndroidWatch.openGoogleMapsNav(String(destination || ''));
@@ -496,6 +580,11 @@
     setMapsVibrateEnabled: setMapsVibrateEnabled,
     setHrAlertMax: setHrAlertMax,
     queryPastHeartRate: queryPastHeartRate,
+    syncWeather: syncWeather,
+    stopFindPhone: stopFindPhone,
+    setWatchAlarm: setWatchAlarm,
+    syncSleep: syncSleep,
+    setWaterReminder: setWaterReminder,
     openGoogleMapsNav: openGoogleMapsNav,
     sendTestMapsDirection: sendTestMapsDirection,
     sendTestMapsTurn: sendTestMapsTurn,
