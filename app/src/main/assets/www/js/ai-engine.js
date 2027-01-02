@@ -405,6 +405,37 @@
     let handled = false;
     let reply = '';
 
+    // Smart injury / curriculum builder via chat (v4.3.0)
+    if (/(dau tay|dau vai|co tay|dau lung|dau co|vai gay|lap giao trinh|tao giao trinh)/.test(text) && store.generateSmartCurriculum) {
+      const p = state.profile || {};
+      const nextInj = Array.isArray(p.injuries) ? p.injuries.slice() : [];
+      const addInj = (k) => { if (nextInj.indexOf(k) < 0) nextInj.push(k); };
+      if (/(dau tay|dau vai|co tay)/.test(text)) addInj('arm');
+      if (/(dau lung)/.test(text)) addInj('back');
+      if (/(dau co|vai gay)/.test(text)) addInj('neck');
+      if (/(dau goi|dau chan|goi)/.test(text)) addInj('leg');
+      const curRes = store.generateSmartCurriculum({
+        weightKg: p.weightKg || 70,
+        heightCm: p.heightCm || 170,
+        targetWeightKg: p.targetWeightKg || 65,
+        age: p.age || 25,
+        gender: p.gender || 'male',
+        pushupMax: p.pushupMax || 12,
+        injuries: nextInj,
+        goal: p.goal || 'recomp',
+        daysPerWeek: p.daysPerWeek || 5,
+        durationMin: p.durationMin || 25,
+        equipment: p.equipment || 'none'
+      }, state.planVersion);
+      return {
+        reply: '**🧬 Đã lập lại Giáo Trình Chuẩn cá nhân (AI v' + curRes.newVersion + '):**\n' +
+          curRes.changes.map((c) => '• ' + c).join('\n') +
+          '\n\nBấm nút **Áp dụng & Đẩy lên đồng hồ** bên dưới để lưu và đồng bộ lên FB058!',
+        upgrade: curRes,
+        usedRemote: false
+      };
+    }
+
     // Parse minutes request (e.g., "15 phut", "20p", "35 phut")
     const minMatch = text.match(/(\d{1,2})\s*(phut|p\b|min)/);
     if (minMatch) {
@@ -588,6 +619,13 @@
       'Giáo án hiện tại: ' + JSON.stringify(currentCompact) + '. ' +
       'Hồ sơ: ' + JSON.stringify({
         level: state.profile.level,
+        goal: state.profile.goal,
+        weightKg: state.profile.weightKg,
+        heightCm: state.profile.heightCm,
+        targetWeightKg: state.profile.targetWeightKg,
+        pushupMax: state.profile.pushupMax,
+        injuries: state.profile.injuries || [],
+        daysPerWeek: state.profile.daysPerWeek,
         equipment: state.profile.equipment,
         durationMin: state.profile.durationMin,
         kneeSafe: state.profile.kneeSafe

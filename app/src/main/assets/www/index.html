@@ -113,7 +113,7 @@
           <div class="hero-top">
             <div>
               <div class="hero-kicker">LỘ TRÌNH RIÊNG • TẠI NHÀ</div>
-              <h1 class="hero-title">Giảm mỡ & Tăng cơ</h1>
+              <h1 class="hero-title" id="heroGoalTitle">Giảm mỡ & Tăng cơ</h1>
             </div>
             <div class="level-chip">
               <span>CẤP</span>
@@ -181,6 +181,20 @@
         </div>
 
         <div id="planTodayPane" data-pcat="today">
+        <!-- Smart Personalized Curriculum Card (v4.3.0) -->
+        <div id="curriculumSummaryCard" class="curriculum-card">
+          <div class="curr-head">
+            <div>
+              <div class="curr-kicker">🧬 HỒ SƠ THỂ TRẠNG &amp; GIÁO TRÌNH CHUẨN</div>
+              <div class="curr-title-row">
+                <strong id="curriculumGoalBadge">Giảm mỡ – Tăng cơ • Cấp 2</strong>
+              </div>
+            </div>
+            <button id="openCurriculumModalBtn" class="btn btn-ai btn-xs" type="button">⚙ Lập chuẩn</button>
+          </div>
+          <div id="curriculumChipsRow" class="curr-chips-row"></div>
+        </div>
+
         <!-- Daily Readiness Score (0-100) -->
         <div class="readiness-bar" id="readinessCard">
           <div id="readinessScoreBadge" class="readiness-score high">--</div>
@@ -1258,7 +1272,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <button class="version-badge version-btn" id="appVersionLabel" type="button" title="Xem tính năng bản v4.2.0 iOS Fluid">v4.2.0 iOS Fluid ℹ</button>
+            <button class="version-badge version-btn" id="appVersionLabel" type="button" title="Xem tính năng bản v4.3.0 Smart Plan">v4.3.0 Smart Plan ℹ</button>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>
@@ -1544,14 +1558,124 @@
     </div>
   </div>
 
+  <!-- Modal: Smart Personalized Curriculum Builder (v4.3.0) -->
+  <div id="curriculumModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-tall">
+      <div class="modal-head">
+        <h3>🧬 Lập Giáo Trình Chuẩn Cá Nhân</h3>
+        <button class="modal-close" type="button" data-close-modal="curriculumModal">×</button>
+      </div>
+      <div class="curr-modal-body">
+        <div class="curr-section-label">1. Chỉ số cơ thể &amp; mục tiêu cân nặng</div>
+        <div class="curr-grid-3">
+          <label class="mini-select-wrap">
+            <span>Cân nặng (kg)</span>
+            <input id="currWeightInput" type="number" step="0.1" min="30" max="200" placeholder="70" />
+          </label>
+          <label class="mini-select-wrap">
+            <span>Chiều cao (cm)</span>
+            <input id="currHeightInput" type="number" min="120" max="220" placeholder="170" />
+          </label>
+          <label class="mini-select-wrap">
+            <span>Mục tiêu (kg)</span>
+            <input id="currTargetWeightInput" type="number" step="0.1" min="30" max="200" placeholder="65" />
+          </label>
+        </div>
+        <div class="curr-grid-2" style="margin-top:8px;">
+          <label class="mini-select-wrap">
+            <span>Tuổi</span>
+            <input id="currAgeInput" type="number" min="14" max="85" placeholder="25" />
+          </label>
+          <label class="mini-select-wrap">
+            <span>Giới tính</span>
+            <select id="currGenderSelect">
+              <option value="male">Nam</option>
+              <option value="female">Nữ</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="curr-section-label">2. Mục tiêu luyện tập</div>
+        <div id="currGoalGroup" class="curr-pill-grid">
+          <button type="button" class="curr-pill" data-cgoal="fat_loss">🔥 Giảm mỡ tối đa</button>
+          <button type="button" class="curr-pill active" data-cgoal="recomp">⚡ Giảm mỡ – Tăng cơ</button>
+          <button type="button" class="curr-pill" data-cgoal="muscle">💪 Tăng cơ săn chắc</button>
+          <button type="button" class="curr-pill" data-cgoal="maintain">🧘 Giữ dáng &amp; Dẻo dai</button>
+        </div>
+
+        <div class="curr-section-label">3. Khả năng chống đẩy tối đa (1 hiệp)</div>
+        <div class="curr-pushup-row">
+          <label class="mini-select-wrap" style="flex:1;">
+            <span>Số lần tối đa</span>
+            <input id="currPushupInput" type="number" min="0" max="100" placeholder="12" />
+          </label>
+          <span id="currPushupLevelTag" class="inline-tag">Cấp 2 • Cơ bản</span>
+        </div>
+        <div class="curr-quick-row">
+          <button type="button" class="btn btn-ghost btn-xs" data-cpushup="3">0–5</button>
+          <button type="button" class="btn btn-ghost btn-xs" data-cpushup="10">6–15</button>
+          <button type="button" class="btn btn-ghost btn-xs" data-cpushup="20">16–30</button>
+          <button type="button" class="btn btn-ghost btn-xs" data-cpushup="35">30+</button>
+        </div>
+
+        <div class="curr-section-label">4. Tình trạng hiện tại (chọn nhiều nếu có)</div>
+        <div id="currInjuryGroup" class="curr-pill-grid">
+          <button type="button" class="curr-pill active" data-cinjury="none">✅ Bình thường</button>
+          <button type="button" class="curr-pill" data-cinjury="leg">🦵 Đau chân / gối</button>
+          <button type="button" class="curr-pill" data-cinjury="arm">💪 Đau tay / vai</button>
+          <button type="button" class="curr-pill" data-cinjury="back">🦴 Đau lưng dưới</button>
+          <button type="button" class="curr-pill" data-cinjury="neck">😣 Đau cổ / vai gáy</button>
+        </div>
+
+        <div class="curr-section-label">5. Lịch tập &amp; dụng cụ</div>
+        <div class="curr-grid-3">
+          <label class="mini-select-wrap">
+            <span>Số buổi/tuần</span>
+            <select id="currDaysSelect">
+              <option value="3">3 buổi</option>
+              <option value="4">4 buổi</option>
+              <option value="5" selected>5 buổi</option>
+              <option value="6">6 buổi</option>
+            </select>
+          </label>
+          <label class="mini-select-wrap">
+            <span>Thời lượng</span>
+            <select id="currDurationSelect">
+              <option value="15">15 phút</option>
+              <option value="20">20 phút</option>
+              <option value="25" selected>25 phút</option>
+              <option value="30">30 phút</option>
+              <option value="40">40 phút</option>
+            </select>
+          </label>
+          <label class="mini-select-wrap">
+            <span>Dụng cụ</span>
+            <select id="currEquipmentSelect">
+              <option value="none">Tay không</option>
+              <option value="dumbbell">Tạ tay</option>
+              <option value="band">Dây kháng lực</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="currLivePreview" class="curr-preview-box"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" type="button" data-close-modal="curriculumModal">Để sau</button>
+        <button id="applyCurriculumBtn" class="btn btn-ai" type="button">🎯 Tạo Giáo Trình &amp; Đẩy FB058</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: What's New & Device Info (v4.0.0 Ultra) -->
   <div id="whatsNewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card modal-compact">
       <div class="modal-head">
-        <h3>✨ GOOJODOQ AI Fit v4.2.0 iOS Fluid</h3>
+        <h3>✨ GOOJODOQ AI Fit v4.3.0 Smart Plan</h3>
         <button class="modal-close" type="button" data-close-modal="whatsNewModal">×</button>
       </div>
       <div class="whatsnew-list">
+        <div>• <strong>Lập Giáo Trình Chuẩn Cá Nhân (v4.3.0):</strong> Nhập cân nặng, chiều cao, mục tiêu kg, số lần chống đẩy &amp; vùng đau (chân/gối, tay/vai, lưng, cổ) để tự động xếp lịch 7 ngày an toàn &amp; tính calo/đạm</div>
         <div>• <strong>Giao diện mượt chuẩn iPhone (v4.2.0):</strong> Kính mờ Liquid Glass, thanh tab &amp; sub-tab trượt lò xo, vuốt trái/phải đổi tab, thông báo Dynamic Island, Bottom Sheet trượt êm, công tắc iOS &amp; rung Taptic nhẹ</div>
         <div>• <strong>Sửa triệt để lỗi mất chữ &amp; che icon (v4.1.1):</strong> Hiển thị trọn vẹn tin nhắn Trợ Lý AI, bỏ thanh nhập nổi che chữ và cố định thanh tab trên cùng không bị cắt icon</div>
         <div>• <strong>Phím âm lượng khi tập:</strong> Tăng = Đếm lần / Bỏ qua nghỉ • Giảm = Tạm dừng</div>

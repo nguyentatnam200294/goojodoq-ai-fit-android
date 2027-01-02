@@ -340,6 +340,7 @@
       }).join('');
     }
     if (typeof renderBodyMetrics === 'function') renderBodyMetrics();
+    if (typeof renderCurriculumCard === 'function') renderCurriculumCard();
     if (typeof renderDailyMeals === 'function') renderDailyMeals();
     if (typeof renderDailyWater === 'function') renderDailyWater();
     if (typeof renderWeeklyAnalytics === 'function') renderWeeklyAnalytics();
@@ -2659,6 +2660,163 @@
     }
   }
 
+  // ==================== SMART PERSONALIZED CURRICULUM (v4.3.0) ====================
+  function getCurriculumSeedInput() {
+    const p = Store.getState().profile || {};
+    const m = loadBodyMetrics();
+    return {
+      weightKg: Number(m.weight || p.weightKg || 70),
+      heightCm: Number(m.height || p.heightCm || 170),
+      targetWeightKg: Number(m.targetWeight || p.targetWeightKg || 65),
+      age: Number(m.age || p.age || 25),
+      gender: (m.gender || p.gender || 'male') === 'female' ? 'female' : 'male',
+      pushupMax: (typeof p.pushupMax === 'number' && Number.isFinite(p.pushupMax)) ? p.pushupMax : 12,
+      injuries: Array.isArray(p.injuries) ? p.injuries.slice() : [],
+      goal: (p.goal && Store.GOAL_META && Store.GOAL_META[p.goal]) ? p.goal : 'recomp',
+      daysPerWeek: Number(p.daysPerWeek || 5),
+      durationMin: Number(p.durationMin || 25),
+      equipment: p.equipment || 'none'
+    };
+  }
+
+  function renderCurriculumCard() {
+    if (!Store.analyzeAssessment) return;
+    const a = Store.analyzeAssessment(getCurriculumSeedInput());
+    if ($('heroGoalTitle')) $('heroGoalTitle').textContent = a.goalMeta.heroTitle;
+    if ($('curriculumGoalBadge')) {
+      $('curriculumGoalBadge').textContent = a.goalMeta.icon + ' ' + a.goalMeta.label + ' • Cấp ' + a.recommendedLevel;
+    }
+    const row = $('curriculumChipsRow');
+    if (!row) return;
+    const injChip = a.injuries.length
+      ? '<span class="curr-chip warn">🛡 Bảo vệ: ' + a.injuries.map((k) => escapeHtml(Store.INJURY_META[k] ? Store.INJURY_META[k].label : k)).join(', ') + '</span>'
+      : '<span class="curr-chip good">✅ Thể trạng tốt</span>';
+    row.innerHTML =
+      '<span class="curr-chip">⚖ ' + a.weightKg + 'kg → ' + a.targetWeightKg + 'kg • BMI ' + a.bmi + '</span>' +
+      '<span class="curr-chip">💪 Chống đẩy: ' + a.pushupMax + '</span>' +
+      '<span class="curr-chip">📅 ' + a.daysPerWeek + ' buổi/tuần</span>' +
+      '<span class="curr-chip">🔥 ' + a.dailyKcal.toLocaleString('vi-VN') + ' kcal</span>' +
+      injChip;
+  }
+
+  function readCurriculumForm() {
+    const goalBtn = document.querySelector('#currGoalGroup .curr-pill.active');
+    const injKeys = [];
+    document.querySelectorAll('#currInjuryGroup .curr-pill.injury-active').forEach((btn) => {
+      const k = btn.dataset.cinjury;
+      if (k && k !== 'none') injKeys.push(k);
+    });
+    return {
+      weightKg: Number($('currWeightInput') && $('currWeightInput').value) || 70,
+      heightCm: Number($('currHeightInput') && $('currHeightInput').value) || 170,
+      targetWeightKg: Number($('currTargetWeightInput') && $('currTargetWeightInput').value) || 65,
+      age: Number($('currAgeInput') && $('currAgeInput').value) || 25,
+      gender: ($('currGenderSelect') && $('currGenderSelect').value) === 'female' ? 'female' : 'male',
+      pushupMax: $('currPushupInput') && $('currPushupInput').value !== '' ? Number($('currPushupInput').value) : 12,
+      injuries: injKeys,
+      goal: (goalBtn && goalBtn.dataset.cgoal) || 'recomp',
+      daysPerWeek: Number($('currDaysSelect') && $('currDaysSelect').value) || 5,
+      durationMin: Number($('currDurationSelect') && $('currDurationSelect').value) || 25,
+      equipment: ($('currEquipmentSelect') && $('currEquipmentSelect').value) || 'none'
+    };
+  }
+
+  function updateCurriculumPreview() {
+    if (!Store.analyzeAssessment) return;
+    const a = Store.analyzeAssessment(readCurriculumForm());
+    if ($('currPushupLevelTag')) {
+      $('currPushupLevelTag').textContent = 'Cấp ' + a.recommendedLevel + ' • ' + a.pushupTier;
+    }
+    const box = $('currLivePreview');
+    if (!box) return;
+    const goalLine = a.weeksEta === 0
+      ? 'Đã sát cân nặng mục tiêu <strong>' + a.targetWeightKg + ' kg</strong>'
+      : ((a.kgDiff > 0 ? 'Giảm ' : 'Tăng ') + Math.abs(a.kgDiff).toFixed(1) + ' kg trong khoảng <strong>~' + a.weeksEta + ' tuần</strong>');
+    const safeLine = a.injuries.length
+      ? ('🛡 Tự động loại bài gây đau: <strong>' + a.injuries.map((k) => escapeHtml(Store.INJURY_META[k] ? Store.INJURY_META[k].label : k)).join(', ') + '</strong>')
+      : '✅ Đầy đủ bài tập tăng cơ &amp; đốt mỡ toàn thân';
+    box.innerHTML =
+      '<div><strong>📊 Phân tích tự động:</strong> BMI <strong>' + a.bmi + '</strong> (' + escapeHtml(a.bmiLabel) + ') • ' + goalLine + '</div>' +
+      '<div><strong>🔥 Dinh dưỡng:</strong> ' + a.dailyKcal.toLocaleString('vi-VN') + ' kcal • <strong>' + a.proteinG + 'g đạm</strong> • ' + a.waterL + 'L nước/ngày</div>' +
+      '<div><strong>📅 Giáo trình:</strong> Cấp ' + a.recommendedLevel + ' • ' + a.daysPerWeek + ' buổi/tuần (~' + a.durationMin + 'p) • ' + escapeHtml(Store.EQUIPMENT_META[a.equipment] || 'Tay không') + '</div>' +
+      '<div>' + safeLine + '</div>';
+  }
+
+  function openCurriculumModal() {
+    const seed = getCurriculumSeedInput();
+    if ($('currWeightInput')) $('currWeightInput').value = seed.weightKg;
+    if ($('currHeightInput')) $('currHeightInput').value = seed.heightCm;
+    if ($('currTargetWeightInput')) $('currTargetWeightInput').value = seed.targetWeightKg;
+    if ($('currAgeInput')) $('currAgeInput').value = seed.age;
+    if ($('currGenderSelect')) $('currGenderSelect').value = seed.gender;
+    if ($('currPushupInput')) $('currPushupInput').value = seed.pushupMax;
+    if ($('currDaysSelect')) $('currDaysSelect').value = String(seed.daysPerWeek);
+    if ($('currDurationSelect')) $('currDurationSelect').value = String(seed.durationMin);
+    if ($('currEquipmentSelect')) $('currEquipmentSelect').value = seed.equipment;
+
+    document.querySelectorAll('#currGoalGroup .curr-pill').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.cgoal === seed.goal);
+    });
+    const hasInj = seed.injuries.length > 0;
+    document.querySelectorAll('#currInjuryGroup .curr-pill').forEach((btn) => {
+      const k = btn.dataset.cinjury;
+      if (k === 'none') {
+        btn.classList.toggle('active', !hasInj);
+        btn.classList.remove('injury-active');
+      } else {
+        const picked = seed.injuries.indexOf(k) >= 0;
+        btn.classList.toggle('injury-active', picked);
+        btn.classList.remove('active');
+      }
+    });
+    updateCurriculumPreview();
+    openModal('curriculumModal');
+  }
+
+  async function submitCurriculumBuilder() {
+    if (!Store.generateSmartCurriculum) return;
+    const form = readCurriculumForm();
+    if (!Number.isFinite(form.weightKg) || form.weightKg < 30 || form.weightKg > 200) {
+      showToast('Vui lòng nhập cân nặng hợp lệ (30–200 kg).');
+      return;
+    }
+    if (!Number.isFinite(form.heightCm) || form.heightCm < 120 || form.heightCm > 220) {
+      showToast('Vui lòng nhập chiều cao hợp lệ (120–220 cm).');
+      return;
+    }
+    const st = Store.getState();
+    const res = Store.generateSmartCurriculum(form, st.planVersion);
+
+    // Sync body metrics & weight history seamlessly
+    const prevBm = loadBodyMetrics();
+    const nextBm = Object.assign({}, prevBm, {
+      weight: res.analysis.weightKg,
+      height: res.analysis.heightCm,
+      targetWeight: res.analysis.targetWeightKg,
+      age: res.analysis.age,
+      gender: res.analysis.gender
+    });
+    try {
+      localStorage.setItem(BODY_METRICS_KEY, JSON.stringify(nextBm));
+    } catch (e) { /* ignore quota */ }
+    pushMetricSample(WEIGHT_HIST_KEY, res.analysis.weightKg);
+
+    if (Watch.syncUserInfoToWatch) {
+      Watch.syncUserInfoToWatch(
+        Math.round(res.analysis.heightCm),
+        Math.round(res.analysis.weightKg),
+        res.analysis.age,
+        res.analysis.gender === 'female'
+      );
+    }
+
+    await applyPlanUpgrade(res, 'curriculum');
+    renderBodyMetrics();
+    renderCurriculumCard();
+    closeModal('curriculumModal');
+    iosHaptic(24);
+  }
+
   // ==================== POMODORO FOCUS TIMER (v2.4.0) ====================
   const pomoState = { running: false, phase: 'work', remainSec: 25 * 60, timerId: null };
 
@@ -4358,6 +4516,56 @@
       $('workoutModeSwitch').querySelectorAll('[data-wmode]').forEach((btn) => {
         btn.addEventListener('click', () => applyWorkoutMode(btn.dataset.wmode));
       });
+    }
+    if ($('openCurriculumModalBtn')) {
+      $('openCurriculumModalBtn').addEventListener('click', openCurriculumModal);
+    }
+    if ($('currGoalGroup')) {
+      $('currGoalGroup').querySelectorAll('[data-cgoal]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          $('currGoalGroup').querySelectorAll('.curr-pill').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          iosHaptic(12);
+          updateCurriculumPreview();
+        });
+      });
+    }
+    if ($('currInjuryGroup')) {
+      $('currInjuryGroup').querySelectorAll('[data-cinjury]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const k = btn.dataset.cinjury;
+          const allBtns = $('currInjuryGroup').querySelectorAll('.curr-pill');
+          const noneBtn = $('currInjuryGroup').querySelector('[data-cinjury="none"]');
+          if (k === 'none') {
+            allBtns.forEach((b) => b.classList.remove('injury-active'));
+            btn.classList.add('active');
+          } else {
+            if (noneBtn) noneBtn.classList.remove('active');
+            btn.classList.toggle('injury-active');
+            const anyPicked = Boolean($('currInjuryGroup').querySelector('.curr-pill.injury-active'));
+            if (!anyPicked && noneBtn) noneBtn.classList.add('active');
+          }
+          iosHaptic(12);
+          updateCurriculumPreview();
+        });
+      });
+    }
+    document.querySelectorAll('[data-cpushup]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if ($('currPushupInput')) $('currPushupInput').value = btn.dataset.cpushup;
+        iosHaptic(10);
+        updateCurriculumPreview();
+      });
+    });
+    ['currWeightInput', 'currHeightInput', 'currTargetWeightInput', 'currAgeInput', 'currGenderSelect', 'currPushupInput', 'currDaysSelect', 'currDurationSelect', 'currEquipmentSelect'].forEach((id) => {
+      const el = $(id);
+      if (el) {
+        el.addEventListener('input', updateCurriculumPreview);
+        el.addEventListener('change', updateCurriculumPreview);
+      }
+    });
+    if ($('applyCurriculumBtn')) {
+      $('applyCurriculumBtn').addEventListener('click', submitCurriculumBuilder);
     }
     if ($('toggleMoreDayActionsBtn') && $('moreDayActionsRow')) {
       $('toggleMoreDayActionsBtn').addEventListener('click', () => {
