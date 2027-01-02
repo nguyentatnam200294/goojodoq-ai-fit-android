@@ -1,6 +1,6 @@
 {
-  "appVersion": "5.0.0",
-  "buildTime": "2027-01-02T16:10:00+07:00",
-  "title": "GOOJODOQ AI Fit v5.0 — Apple Health & Fitness+ Design",
-  "notes": "Thiết kế lại toàn diện chuẩn Apple iOS: nền đen OLED #000000 sang trọng, thanh tab dưới cố định kiểu iPhone, thẻ Apple Health Bento 2×2, iMessage Blue chat, nút tròn tinh tế & bố cục nhìn phát hiểu ngay."
+  "appVersion": "5.0.1",
+  "buildTime": "2027-01-02T16:56:00+07:00",
+  "title": "GOOJODOQ AI Fit v5.0.1 — Sửa lỗi hiển thị chữ khi nhập liệu",
+  "notes": "Bật chuẩn nền tối color-scheme: dark và sửa dứt điểm ô nhập số/chữ bị trùng màu trắng trong phần Lập Giáo Trình Chuẩn Cá Nhân, Gemini API Key và Chỉ số cơ thể."
 }

@@ -4530,3 +4530,54 @@ html, body {
   border-color: rgba(10, 132, 255, 0.42);
   color: #d6ebff;
 }
+
+/* v5.0.1 — Dark Input Visibility Fix (Curriculum, Gemini & Body Metrics) */
+:root {
+  color-scheme: dark;
+}
+
+input,
+select,
+textarea {
+  color: #ffffff;
+  caret-color: var(--teal);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #636366;
+  opacity: 1;
+}
+
+.mini-select-wrap {
+  background: #1c1c1e;
+  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 7px 10px;
+  min-width: 0;
+}
+
+.mini-select-wrap:focus-within {
+  border-color: var(--teal);
+  background: #242426;
+}
+
+.mini-select-wrap input,
+.mini-select-wrap select {
+  width: 100%;
+  min-width: 0;
+  background: transparent !important;
+  border: none !important;
+  outline: none;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff;
+  font-size: 0.94rem;
+  font-weight: 700;
+  padding: 4px 0 1px;
+  box-shadow: none;
+}
+
+.mini-select-wrap select option {
+  background: #1c1c1e;
+  color: #ffffff;
+}
