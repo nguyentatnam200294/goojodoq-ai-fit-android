@@ -691,6 +691,21 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         }
 
         @JavascriptInterface
+        fun dialEmergency(phone: String) {
+            runOnUiThread {
+                val clean = phone.filter { it.isDigit() || it == '+' }.ifEmpty { "115" }
+                try {
+                    val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean")).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    WatchStateBus.addLog("warn", "Không mở được trình gọi điện cho số $clean")
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun openGoogleMapsNav(destination: String) {
             runOnUiThread {
                 val dest = destination.trim().ifEmpty { "Phòng gym gần đây" }

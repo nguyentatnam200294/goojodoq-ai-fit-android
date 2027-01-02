@@ -1,6 +1,6 @@
 {
-  "appVersion": "2.8.0",
-  "buildTime": "2027-01-02T07:58:00+07:00",
-  "title": "GOOJODOQ AI Fit Apex v2.8.0 (5 nâng cấp mới)",
-  "notes": "Ô Cài đặt nhanh Quick Tile trên thanh trạng thái, Điểm Sẵn Sàng 0-100, Bản đồ nhiệt 28 ngày, Hỏi AI bằng giọng nói tiếng Việt & Hẹn giờ rung FB058."
+  "appVersion": "3.0.0",
+  "buildTime": "2027-01-02T08:05:00+07:00",
+  "title": "GOOJODOQ AI Fit v3.0 — Milestone Edition",
+  "notes": "Lọc nhanh tab Đồng hồ (Tất cả/Sức khỏe/Tiện ích/Kết nối), 3 Chế độ tự động 1 chạm (Sáng/Tập ngay/Đi ngủ), Nhịp đếm Tempo 2-1, Nút gọi SOS khẩn cấp & Đổi chủ đề màu OLED."
 }

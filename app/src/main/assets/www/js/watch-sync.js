@@ -585,6 +585,16 @@
     return { ok: true };
   }
 
+  function dialEmergency(phone) {
+    const clean = String(phone || '115').replace(/[^\d+]/g, '') || '115';
+    if (hasNative()) {
+      global.AndroidWatch.dialEmergency(clean);
+      return { ok: true, phone: clean };
+    }
+    try { global.location.href = 'tel:' + clean; } catch (e) { /* ignore */ }
+    return { ok: true, phone: clean };
+  }
+
   const voiceResultListeners = new Set();
   global.onNativeVoiceResult = function (text) {
     voiceResultListeners.forEach((fn) => { try { fn(String(text || '')); } catch (e) { /* ignore */ } });
@@ -697,7 +707,7 @@
 
   function getAppVersionName() {
     if (hasNative()) return global.AndroidWatch.getAppVersionName();
-    return '2.2.0';
+    return '3.0.0';
   }
 
   function checkApkUpdate() {
@@ -795,6 +805,7 @@
     requestLocationPermission: requestLocationPermission,
     syncAllWatch: syncAllWatch,
     startVoiceInput: startVoiceInput,
+    dialEmergency: dialEmergency,
     onVoiceResult: onVoiceResult,
     onCameraShutter: onCameraShutter,
     onCameraClosed: onCameraClosed,

@@ -344,6 +344,7 @@
           <div class="audio-toggles">
             <button id="toggleSoundBtn" class="chip-icon-btn active" type="button" title="Bật/tắt tiếng bíp">🔊</button>
             <button id="toggleVoiceBtn" class="chip-icon-btn active" type="button" title="Bật/tắt giọng đọc tiếng Việt">🗣</button>
+            <button id="toggleTempoBtn" class="chip-icon-btn" type="button" title="Nhịp đếm Tempo 2-1 (Hạ 2s – Đẩy 1s)">🥁</button>
           </div>
         </div>
 
@@ -523,8 +524,32 @@
           </div>
         </div>
 
+        <!-- 1-Tap Automation Scenes -->
+        <div class="scene-grid">
+          <button id="sceneMorningBtn" class="scene-btn morning" type="button">
+            <strong>☀ Sáng</strong>
+            <span>Đồng bộ + Pin</span>
+          </button>
+          <button id="sceneWorkoutBtn" class="scene-btn workout" type="button">
+            <strong>🔥 Tập ngay</strong>
+            <span>Đo tim + Nhạc</span>
+          </button>
+          <button id="sceneSleepBtn" class="scene-btn sleep" type="button">
+            <strong>🌙 Đi ngủ</strong>
+            <span>DND + Hít thở</span>
+          </button>
+        </div>
+
+        <!-- Tab 4 Category Quick-Filter Pills -->
+        <div id="watchFilterBar" class="watch-filter-bar" role="tablist" aria-label="Lọc mục đồng hồ">
+          <button class="wfilter-pill active" type="button" data-wfilter="all">Tất cả</button>
+          <button class="wfilter-pill" type="button" data-wfilter="health">❤️ Sức khỏe</button>
+          <button class="wfilter-pill" type="button" data-wfilter="tools">⚡ Tiện ích</button>
+          <button class="wfilter-pill" type="button" data-wfilter="connect">📡 Kết nối</button>
+        </div>
+
         <!-- Live Sensors Card (Native BLE MoYoung V2) -->
-        <div class="card">
+        <div class="card" data-wcat="health">
           <div class="section-head" style="margin:0 0 10px;">
             <h3 class="card-title" style="margin:0;">Cảm biến sức khỏe trực tiếp</h3>
             <span class="inline-tag" id="sensorConnTag">Sẵn sàng</span>
@@ -598,7 +623,7 @@
         </div>
 
         <!-- Auto-Detect Walking / Running Card -->
-        <div class="card">
+        <div class="card" data-wcat="health">
           <div class="setting-row" style="border-top:none; padding-top:0;">
             <div>
               <h3 class="card-title" style="margin-bottom:2px;">🚶 Tự phát hiện Đi bộ / Chạy bộ</h3>
@@ -629,7 +654,7 @@
         </div>
 
         <!-- 2-Way Music Control Card -->
-        <div class="card">
+        <div class="card" data-wcat="tools">
           <div class="section-head" style="margin:0 0 8px;">
             <h3 class="card-title" style="margin:0;">🎵 Nghe nhạc 2 chiều</h3>
             <span class="inline-tag" id="musicStateBadge">Sẵn sàng</span>
@@ -663,7 +688,7 @@
         </div>
 
         <!-- Google Maps Turn-by-Turn Navigation Card -->
-        <div class="card">
+        <div class="card" data-wcat="tools">
           <div class="setting-row" style="border-top:none; padding-top:0;">
             <div>
               <h3 class="card-title" style="margin-bottom:2px;">🗺 Dẫn đường Google Maps</h3>
@@ -704,7 +729,7 @@
         </div>
 
         <!-- Live Weather Sync Card (Open-Meteo -> MoYoung V2) -->
-        <div class="card">
+        <div class="card" data-wcat="tools">
           <div class="section-head" style="margin:0 0 8px;">
             <h3 class="card-title" style="margin:0;">🌤 Thời tiết trực tiếp FB058</h3>
             <span class="inline-tag" id="weatherTempBadge">--°C</span>
@@ -727,7 +752,7 @@
         </div>
 
         <!-- Sleep Sync & AI Recovery Card -->
-        <div class="card">
+        <div class="card" data-wcat="health">
           <div class="section-head" style="margin:0 0 8px;">
             <h3 class="card-title" style="margin:0;">😴 Giấc ngủ &amp; Hồi phục AI</h3>
             <button id="syncSleepBtn" class="btn btn-outline btn-xs" type="button">↻ Đồng bộ ngủ</button>
@@ -740,7 +765,7 @@
         </div>
 
         <!-- Hardware Wrist Alarms, Step Goal & Hydration Reminder Card -->
-        <div class="card">
+        <div class="card" data-wcat="tools">
           <h3 class="card-title">⏰ Báo thức cổ tay &amp; Thói quen</h3>
           <div id="watchAlarmsList" class="alarm-list"></div>
           <div class="setting-row" style="margin-top:8px;">
@@ -790,7 +815,7 @@
         </div>
 
         <!-- Pomodoro Focus Timer Card -->
-        <div class="card">
+        <div class="card" data-wcat="tools">
           <div class="section-head" style="margin:0 0 6px;">
             <h3 class="card-title" style="margin:0;">🍅 Tập trung Pomodoro (FB058)</h3>
             <span class="inline-tag" id="pomoPhaseBadge">Sẵn sàng</span>
@@ -807,7 +832,7 @@
         </div>
 
         <!-- Quick Countdown Timer with Strong Watch Buzz -->
-        <div class="card">
+        <div class="card" data-wcat="tools">
           <div class="section-head" style="margin:0 0 6px;">
             <h3 class="card-title" style="margin:0;">⏱ Hẹn giờ nhanh (Rung FB058)</h3>
             <span class="inline-tag" id="quickTimerStatus">Sẵn sàng</span>
@@ -828,7 +853,7 @@
         </div>
 
         <!-- Sync mode switcher -->
-        <div class="card">
+        <div class="card" data-wcat="connect">
           <h3 class="card-title">Quản lý kết nối FB058 (Thay thế Da Fit)</h3>
           <p class="card-desc">Bản Android APK chạy nền 24/7, tự giữ Bluetooth và chuyển tiếp Zalo / Messenger / SMS / cuộc gọi trực tiếp lên đồng hồ.</p>
           <div class="mode-grid">
@@ -917,7 +942,7 @@
         </div>
 
         <!-- Smart Settings -->
-        <div class="card">
+        <div class="card" data-wcat="connect">
           <h3 class="card-title">Cài đặt thông minh</h3>
           <div class="setting-row">
             <div>
@@ -944,6 +969,18 @@
             </div>
           </div>
 
+          <div class="setting-row">
+            <div>
+              <div class="setting-name">🎨 Giao diện màu ứng dụng</div>
+              <div class="setting-sub">Đổi điểm nhấn OLED theo sở thích của bạn</div>
+            </div>
+            <select id="appThemeSelect" class="time-input">
+              <option value="teal" selected>Xanh Ngọc</option>
+              <option value="violet">Tím Thể Thao</option>
+              <option value="amber">Hổ Phách</option>
+            </select>
+          </div>
+
           <div class="setting-col">
             <div class="setting-name">Gemini API Key (Tùy chọn)</div>
             <div class="setting-sub">Để trống vẫn dùng tốt bộ AI tích hợp sẵn. Nếu có key, trò chuyện AI tự do hơn.</div>
@@ -951,6 +988,16 @@
               <input id="geminiKeyInput" type="password" placeholder="AIza..." autocomplete="off" />
               <button id="saveGeminiKeyBtn" class="btn btn-outline btn-sm" type="button">Lưu</button>
             </div>
+          </div>
+
+          <div class="setting-col" style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px;">
+            <div class="setting-name">🆘 Liên hệ khẩn cấp SOS</div>
+            <div class="setting-sub">Bấm SOS để báo rung lên FB058 &amp; mở nhanh trình gọi điện (mặc định 115).</div>
+            <div class="api-key-row">
+              <input id="sosPhoneInput" type="tel" placeholder="115" value="115" autocomplete="off" />
+              <button id="saveSosBtn" class="btn btn-outline btn-sm" type="button">Lưu số</button>
+            </div>
+            <button id="sosTriggerBtn" class="btn btn-danger btn-sm" type="button" style="width:100%; margin-top:8px;">🆘 Gọi SOS khẩn cấp</button>
           </div>
 
           <div class="setting-col" style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px;">
@@ -965,13 +1012,13 @@
         </div>
 
         <!-- OTA Auto-Update Card -->
-        <div class="card">
+        <div class="card" data-wcat="connect">
           <div class="setting-row" style="border-top:none; padding-top:0;">
             <div>
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <span class="version-badge" id="appVersionLabel">v2.8.0 Native</span>
+            <span class="version-badge" id="appVersionLabel">v3.0.0 Native</span>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>
@@ -980,7 +1027,7 @@
         </div>
 
         <!-- Native replacement guide -->
-        <div class="card guide-card">
+        <div class="card guide-card" data-wcat="connect">
           <h3 class="card-title">Mẹo dùng GOOJODOQ AI Fit thay thế Da Fit</h3>
           <ol class="guide-steps">
             <li>Giữ quyền <strong>Đọc thông báo</strong> và tắt tiết kiệm pin Xiaomi cho <strong>GOOJODOQ AI Fit</strong> để BLE giữ kết nối nền 24/7.</li>
@@ -991,7 +1038,7 @@
         </div>
 
         <!-- Diagnostic log -->
-        <div class="card">
+        <div class="card" data-wcat="connect">
           <button id="toggleLogsBtn" class="collapse-head" type="button" aria-expanded="false">
             <div>
               <h3>Nhật ký BLE & Đồng bộ</h3>

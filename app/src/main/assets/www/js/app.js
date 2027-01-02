@@ -836,6 +836,7 @@
 
     $('toggleSoundBtn').classList.toggle('active', Boolean(st.profile.soundEnabled));
     $('toggleVoiceBtn').classList.toggle('active', Boolean(st.profile.voiceEnabled));
+    if ($('toggleTempoBtn')) $('toggleTempoBtn').classList.toggle('active', Boolean(tempoEnabled));
 
     $('workoutDayLabel').textContent = 'NGÀY ' + day.shortLabel + ' • AI v' + st.planVersion;
     $('workoutTitle').textContent = day.title;
@@ -969,6 +970,7 @@
     playBeep(820, 140);
     speakVi(ex.name + ', hiệp ' + player.setIndex + ', ' + (ex.type === 'time' ? ex.target + ' giây' : ex.target + ' lần'));
     pushCurrentStepToWatch();
+    if (tempoEnabled) startTempoPacer();
 
     if (ex.type === 'time') {
       player.totalPhaseSec = ex.target;
@@ -990,6 +992,7 @@
 
   function startRestPhase(restSec) {
     clearInterval(player.timerId);
+    stopTempoPacer();
     const wsRest = Watch.getStatus();
     let adjustedRest = restSec;
     if (wsRest.heartRate && wsRest.heartRate > 165) {
@@ -1051,6 +1054,7 @@
 
   function openWorkoutCompleteModal() {
     clearPlayerTimers();
+    stopTempoPacer();
     const day = getActiveDay();
     const stats = Store.estimateDayStats(day);
     const minDone = Math.max(1, Math.round(player.elapsedSec / 60) || stats.totalMin);
@@ -1298,6 +1302,76 @@
     clearInterval(qtState.timerId);
     qtState.timerId = null;
     renderQuickTimer();
+  }
+
+  // ==================== v3.0.0: THEME, SOS, FILTER, SCENES & TEMPO 2-1 ====================
+  const APP_THEME_KEY = 'goojodoq_app_theme_v1';
+  const SOS_PHONE_KEY = 'goojodoq_sos_phone_v1';
+
+  function loadAppTheme() {
+    try {
+      const t = localStorage.getItem(APP_THEME_KEY);
+      if (t === 'violet' || t === 'amber') return t;
+    } catch (e) { /* ignore */ }
+    return 'teal';
+  }
+
+  function applyAppTheme(theme) {
+    const clean = (theme === 'violet' || theme === 'amber') ? theme : 'teal';
+    if (clean === 'teal') {
+      document.body.removeAttribute('data-theme');
+    } else {
+      document.body.dataset.theme = clean;
+    }
+    try { localStorage.setItem(APP_THEME_KEY, clean); } catch (e) { /* ignore */ }
+    if ($('appThemeSelect')) $('appThemeSelect').value = clean;
+  }
+
+  function loadSosPhone() {
+    try {
+      const raw = localStorage.getItem(SOS_PHONE_KEY) || '';
+      const clean = raw.replace(/[^\d+]/g, '');
+      if (clean) return clean;
+    } catch (e) { /* ignore */ }
+    return '115';
+  }
+
+  function applyWatchFilter(cat) {
+    const clean = (cat === 'health' || cat === 'tools' || cat === 'connect') ? cat : 'all';
+    const bar = $('watchFilterBar');
+    if (bar) {
+      bar.querySelectorAll('[data-wfilter]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.wfilter === clean);
+      });
+    }
+    document.querySelectorAll('#tab-watch > .card[data-wcat]').forEach((card) => {
+      card.classList.toggle('hidden', clean !== 'all' && card.dataset.wcat !== clean);
+    });
+  }
+
+  let tempoEnabled = false;
+  let tempoTimerId = null;
+  let tempoBeat = 0;
+
+  function stopTempoPacer() {
+    if (tempoTimerId) {
+      clearInterval(tempoTimerId);
+      tempoTimerId = null;
+    }
+    tempoBeat = 0;
+  }
+
+  function startTempoPacer() {
+    stopTempoPacer();
+    if (!tempoEnabled) return;
+    tempoTimerId = setInterval(() => {
+      if (!tempoEnabled || player.paused || player.phase === 'rest') return;
+      const step = tempoBeat % 3;
+      tempoBeat += 1;
+      if (step === 0) playBeep(460, 75);
+      else if (step === 1) playBeep(520, 75);
+      else playBeep(880, 120);
+    }, 1000);
   }
 
   // ==================== DAILY WATER & ACHIEVEMENT BADGES (v2.7.0) ====================
@@ -2265,6 +2339,8 @@
     $('reminderTimeInput').value = st.profile.reminderTime || '18:00';
     $('reminderEnabledToggle').checked = Boolean(st.profile.reminderEnabled);
     $('geminiKeyInput').value = st.profile.geminiApiKey || '';
+    if ($('appThemeSelect')) $('appThemeSelect').value = loadAppTheme();
+    if ($('sosPhoneInput')) $('sosPhoneInput').value = loadSosPhone();
 
     // Logs
     const logs = st.syncLogs || [];
@@ -2531,6 +2607,23 @@
       Store.updateProfile({ voiceEnabled: !cur.profile.voiceEnabled });
       renderWorkoutTab();
     });
+    if ($('toggleTempoBtn')) {
+      $('toggleTempoBtn').addEventListener('click', () => {
+        tempoEnabled = !tempoEnabled;
+        if (tempoEnabled) {
+          const cur = Store.getState();
+          if (!cur.profile.soundEnabled) {
+            Store.updateProfile({ soundEnabled: true });
+          }
+          if (player.phase !== 'rest') startTempoPacer();
+          showToast('🥁 Bật Tempo 2-1: Hạ chậm 2s (tít-tít) – Đẩy mạnh 1s (TÍT)!');
+        } else {
+          stopTempoPacer();
+          showToast('🥁 Đã tắt nhịp đếm Tempo 2-1');
+        }
+        renderWorkoutTab();
+      });
+    }
     $('repushCurrentBtn').addEventListener('click', async () => {
       await pushCurrentStepToWatch();
       showToast('Đã đẩy lại bài tập hiện tại lên FB058!');
@@ -2980,7 +3073,7 @@
       try {
         const bundle = {
           app: 'GOOJODOQ AI Fit',
-          version: '2.5.0',
+          version: '3.0.0',
           exportedAt: new Date().toISOString(),
           workoutState: Store.getState(),
           hrHistory: loadMetricHistory(HR_HIST_KEY),
@@ -2988,7 +3081,9 @@
           bodyMetrics: loadBodyMetrics(),
           weightHistory: loadMetricHistory(WEIGHT_HIST_KEY),
           dailyMeals: loadAllMeals(),
-          dailyWater: loadAllWater()
+          dailyWater: loadAllWater(),
+          sosPhone: loadSosPhone(),
+          appTheme: loadAppTheme()
         };
         const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -3019,6 +3114,8 @@
           if (Array.isArray(data.weightHistory)) localStorage.setItem(WEIGHT_HIST_KEY, JSON.stringify(data.weightHistory));
           if (data.dailyMeals && typeof data.dailyMeals === 'object') localStorage.setItem(MEAL_LOG_KEY, JSON.stringify(data.dailyMeals));
           if (data.dailyWater && typeof data.dailyWater === 'object') localStorage.setItem(WATER_LOG_KEY, JSON.stringify(data.dailyWater));
+          if (typeof data.sosPhone === 'string' && data.sosPhone.trim()) localStorage.setItem(SOS_PHONE_KEY, data.sosPhone.replace(/[^\d+]/g, '') || '115');
+          if (typeof data.appTheme === 'string') applyAppTheme(data.appTheme);
           renderHeader();
           renderPlanTab();
           renderChat();
@@ -3159,6 +3256,79 @@
       renderQuickTimer();
     });
 
+    // v3.0.0 — Theme Switcher, SOS Dialer, Tab 4 Quick-Filter & 3 Automation Scenes
+    if ($('appThemeSelect')) {
+      $('appThemeSelect').addEventListener('change', (e) => {
+        const theme = e.target.value;
+        applyAppTheme(theme);
+        const label = theme === 'violet' ? 'Tím Thể Thao' : theme === 'amber' ? 'Hổ Phách' : 'Xanh Ngọc';
+        showToast('🎨 Đã đổi giao diện: ' + label);
+      });
+    }
+    if ($('saveSosBtn')) {
+      $('saveSosBtn').addEventListener('click', () => {
+        const raw = $('sosPhoneInput') ? $('sosPhoneInput').value : '115';
+        const clean = String(raw || '').replace(/[^\d+]/g, '') || '115';
+        try { localStorage.setItem(SOS_PHONE_KEY, clean); } catch (e) { /* ignore */ }
+        if ($('sosPhoneInput')) $('sosPhoneInput').value = clean;
+        showToast('🆘 Đã lưu số SOS khẩn cấp: ' + clean);
+      });
+    }
+    if ($('sosTriggerBtn')) {
+      $('sosTriggerBtn').addEventListener('click', () => {
+        const raw = ($('sosPhoneInput') && $('sosPhoneInput').value) ? $('sosPhoneInput').value : loadSosPhone();
+        const phone = String(raw || '').replace(/[^\d+]/g, '') || '115';
+        Watch.pushToWatch({
+          title: '🆘 SOS KHẨN CẤP',
+          body: 'Đang gọi số khẩn cấp: ' + phone,
+          header: 'SOS KHẨN CẤP',
+          screenTitle: 'Gọi ' + phone,
+          kind: 'upgrade'
+        });
+        if (Watch.dialEmergency) Watch.dialEmergency(phone);
+        showToast('🆘 Đã báo SOS lên FB058 & mở quay số ' + phone + '!');
+      });
+    }
+    if ($('watchFilterBar')) {
+      $('watchFilterBar').querySelectorAll('[data-wfilter]').forEach((btn) => {
+        btn.addEventListener('click', () => applyWatchFilter(btn.dataset.wfilter));
+      });
+    }
+    if ($('sceneMorningBtn')) {
+      $('sceneMorningBtn').addEventListener('click', () => {
+        if (Watch.setPowerSaving) Watch.setPowerSaving(false);
+        if (Watch.syncAllWatch) Watch.syncAllWatch();
+        const score = computeReadinessScore();
+        const day = getActiveDay();
+        Watch.pushToWatch({
+          title: '☀ Chào buổi sáng',
+          body: 'Sẵn sàng: ' + score + '/100\nLịch hôm nay: ' + (day ? day.title : 'Nghỉ phục hồi'),
+          header: 'BUỔI SÁNG',
+          screenTitle: 'Sẵn sàng ' + score + '/100',
+          kind: 'workout'
+        });
+        showToast('☀ Đã chạy Chế độ Sáng: Tắt tiết kiệm pin & đồng bộ toàn bộ FB058!');
+      });
+    }
+    if ($('sceneWorkoutBtn')) {
+      $('sceneWorkoutBtn').addEventListener('click', () => {
+        if (Watch.setDynamicHr) Watch.setDynamicHr(true);
+        if (Watch.refreshActiveMusic) Watch.refreshActiveMusic();
+        switchTab('tab-workout');
+        showToast('🔥 Đã bật Chế độ Tập: Đo tim liên tục & đồng bộ nhạc!');
+      });
+    }
+    if ($('sceneSleepBtn')) {
+      $('sceneSleepBtn').addEventListener('click', () => {
+        if (Watch.setDndSettings) Watch.setDndSettings(true, 23, 6);
+        if (Watch.setDynamicHr) Watch.setDynamicHr(false);
+        if (Watch.setPowerSaving) Watch.setPowerSaving(true);
+        if ($('breathPatternSelect')) $('breathPatternSelect').value = '478';
+        openBreathingModal();
+        showToast('🌙 Đã bật Chế độ Đi ngủ: DND 23h-6h, tiết kiệm pin & hít thở 4-7-8!');
+      });
+    }
+
     // Body Metrics & Fat-Loss Macro Tracker
     $('saveBodyMetricsBtn').addEventListener('click', () => {
       const w = parseFloat($('bodyWeightInput').value);
@@ -3258,6 +3428,7 @@
 
   // ==================== INIT ====================
   document.addEventListener('DOMContentLoaded', () => {
+    applyAppTheme(loadAppTheme());
     bindEvents();
     checkEnvironmentNotice();
     registerServiceWorker();
