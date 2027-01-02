@@ -788,6 +788,13 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         }
 
         @JavascriptInterface
+        fun setBreathingLight(enabled: Boolean) {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SET_BREATHING_LIGHT) {
+                putExtra(WatchBleService.EXTRA_ENABLED, enabled)
+            }
+        }
+
+        @JavascriptInterface
         fun vibratePhone(ms: Int) {
             val dur = ms.coerceIn(10, 400).toLong()
             try {

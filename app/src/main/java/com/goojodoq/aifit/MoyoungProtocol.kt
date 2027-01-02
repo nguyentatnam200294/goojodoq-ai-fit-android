@@ -33,6 +33,7 @@ object MoyoungProtocol {
     const val CMD_SET_TIME_SYSTEM = 23
     const val CMD_SET_QUICK_VIEW = 24
     const val CMD_SET_DISPLAY_WATCH_FACE = 25
+    const val CMD_SET_METRIC_SYSTEM = 26
     const val CMD_SET_SEDENTARY_REMINDER = 29
     const val CMD_SET_TIMING_MEASURE_HR = 31
     const val CMD_QUERY_DISPLAY_WATCH_FACE = 41
@@ -61,6 +62,7 @@ object MoyoungProtocol {
     const val CMD_TRIGGER_MEASURE_HR = 109
     const val CMD_SET_DO_NOT_DISTURB_TIME = 113
     const val CMD_SET_QUICK_VIEW_TIME = 114
+    const val CMD_SET_BREATHING_LIGHT = 120
     const val CMD_SET_MUSIC_STATE = 123
     const val CMD_SET_POWER_SAVING = 148 // 0x94
     const val CMD_SET_SUNRISE_SUNSET = 181
@@ -373,6 +375,12 @@ object MoyoungProtocol {
     } else {
         byteArrayOf(0, 0, 23, 59)
     }
+
+    /** CMD_SET_METRIC_SYSTEM (26): 0 = metric (km, °C), 1 = imperial. */
+    fun metricSystemPayload(metric: Boolean = true): ByteArray = byteArrayOf(if (metric) 0 else 1)
+
+    /** CMD_SET_BREATHING_LIGHT (120): 0 = off, 1 = on. */
+    fun breathingLightPayload(enabled: Boolean): ByteArray = byteArrayOf(if (enabled) 1 else 0)
 
     data class SleepSummary(
         val totalMin: Int,

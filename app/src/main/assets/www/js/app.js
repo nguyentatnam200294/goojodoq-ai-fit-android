@@ -291,7 +291,7 @@
             '<div class="ex-icon">' + meta.icon + '</div>' +
             '<div class="ex-body" data-edit-uid="' + escapeHtml(item.uid) + '">' +
               '<div class="ex-name">' + escapeHtml(item.name) + '</div>' +
-              '<div class="ex-meta">' + item.sets + ' hiệp × ' + targetText + ' • Nghỉ ' + item.restSec + 's</div>' +
+              '<div class="ex-meta">' + item.sets + ' hiệp × ' + targetText + ' • Nghỉ ' + item.restSec + 's' + (item.weightKg > 0 ? (' <span class="ex-wt-tag">🏋 ' + item.weightKg + 'kg</span>') : '') + '</div>' +
               '<div class="ex-tip">' + escapeHtml(item.tip || '') + '</div>' +
             '</div>' +
             '<div class="ex-actions">' +
@@ -726,6 +726,7 @@
     $('editTargetLabel').textContent = item.type === 'time' ? 'Thời gian (giây)' : 'Số lần (reps)';
     $('editTargetInput').value = item.target;
     $('editRestInput').value = item.restSec;
+    if ($('editWeightKgInput')) $('editWeightKgInput').value = item.weightKg || 0;
     $('editExTip').textContent = 'Gợi ý: ' + (item.tip || '');
     openModal('editExerciseModal');
   }
@@ -739,6 +740,9 @@
       item.sets = Math.max(1, Math.min(8, parseInt($('editSetsInput').value, 10) || item.sets));
       item.target = Math.max(5, Math.min(180, parseInt($('editTargetInput').value, 10) || item.target));
       item.restSec = Math.max(10, Math.min(180, parseInt($('editRestInput').value, 10) || item.restSec));
+      if ($('editWeightKgInput')) {
+        item.weightKg = Math.max(0, Math.min(100, parseFloat($('editWeightKgInput').value) || 0));
+      }
       Store.saveState(st);
       showToast('Đã lưu chỉnh sửa cho ' + item.name);
     }
@@ -899,7 +903,7 @@
       if ($('restPlusBtn')) $('restPlusBtn').classList.add('hidden');
       $('playerPhaseBadge').textContent = player.phase === 'idle' ? 'SẴN SÀNG' : 'ĐANG TẬP';
       $('playerExName').textContent = ex.name;
-      $('playerSetBadge').textContent = 'Hiệp ' + player.setIndex + ' / ' + ex.sets;
+      $('playerSetBadge').textContent = 'Hiệp ' + player.setIndex + ' / ' + ex.sets + (ex.weightKg > 0 ? (' • 🏋 ' + ex.weightKg + 'kg') : '');
       if (ex.type === 'time') {
         const displaySec = player.phase === 'work' ? player.remainingSec : ex.target;
         $('timerMainVal').textContent = String(displaySec);
@@ -1654,6 +1658,78 @@
 
   // ==================== v3.3.0: DAILY CHECK-IN & INSTANT SWAP ====================
   const DAILY_CHECKIN_KEY = 'goojodoq_daily_checkin_v1';
+  const STEPS_HIST_KEY = 'goojodoq_daily_steps_hist_v1';
+
+  function loadDailyStepsHist() {
+    try { return JSON.parse(localStorage.getItem(STEPS_HIST_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+
+  function saveDailyStepsHist(obj) {
+    try { localStorage.setItem(STEPS_HIST_KEY, JSON.stringify(obj)); } catch (e) { /* ignore */ }
+  }
+
+  function dateIsoLocal(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + day;
+  }
+
+  function recordTodayAndYesterdaySteps(ws) {
+    const hist = loadDailyStepsHist();
+    let dirty = false;
+    const today = new Date();
+    const tKey = dateIsoLocal(today);
+    if ((Number(ws.steps) || 0) > (Number(hist[tKey]) || 0)) {
+      hist[tKey] = Number(ws.steps) || 0;
+      dirty = true;
+    }
+    if ((Number(ws.yesterdaySteps) || 0) > 0) {
+      const yDay = new Date(today);
+      yDay.setDate(yDay.getDate() - 1);
+      const yKey = dateIsoLocal(yDay);
+      if ((Number(ws.yesterdaySteps) || 0) > (Number(hist[yKey]) || 0)) {
+        hist[yKey] = Number(ws.yesterdaySteps) || 0;
+        dirty = true;
+      }
+    }
+    if (dirty) saveDailyStepsHist(hist);
+  }
+
+  function renderSteps7DayChart() {
+    const svg = $('steps7DaySvg');
+    if (!svg) return;
+    const hist = loadDailyStepsHist();
+    const ws = Watch.getStatus();
+    const goal = Number(ws.goalSteps) || 8000;
+    const labels = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+    const days = [];
+    const now = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(d.getDate() - i);
+      const k = dateIsoLocal(d);
+      days.push({ label: labels[d.getDay()], steps: Number(hist[k]) || 0 });
+    }
+    const maxS = Math.max(goal, ...days.map((x) => x.steps), 1000);
+    svg.innerHTML = days.map((b, i) => {
+      const x = 10 + i * 28;
+      const h = Math.max(3, Math.round((b.steps / maxS) * 34));
+      const y = 40 - h;
+      const fill = b.steps >= goal ? '#a3e635' : b.steps > 0 ? '#38bdf8' : 'rgba(148,163,184,0.2)';
+      return '<rect x="' + x + '" y="' + y + '" width="18" height="' + h + '" rx="4" fill="' + fill + '" />' +
+        '<text x="' + (x + 9) + '" y="52" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">' + b.label + '</text>';
+    }).join('');
+    const activeDays = days.filter((x) => x.steps > 0);
+    if ($('steps7DaySummary')) {
+      if (activeDays.length) {
+        const avg = Math.round(activeDays.reduce((s, x) => s + x.steps, 0) / activeDays.length);
+        $('steps7DaySummary').textContent = 'TB ' + avg.toLocaleString('vi-VN') + ' b/ngày';
+      } else {
+        $('steps7DaySummary').textContent = 'Chưa có dữ liệu';
+      }
+    }
+  }
 
   function loadAllCheckins() {
     try { return JSON.parse(localStorage.getItem(DAILY_CHECKIN_KEY) || '{}') || {}; } catch (e) { return {}; }
@@ -2075,7 +2151,11 @@
   function parseHiitPreset() {
     const raw = ($('hiitPresetSelect') && $('hiitPresetSelect').value) || '20/10/8';
     const parts = raw.split('/').map((x) => parseInt(x, 10));
-    return { work: parts[0] || 20, rest: parts[1] || 10, rounds: parts[2] || 8 };
+    return {
+      work: Number.isFinite(parts[0]) && parts[0] > 0 ? parts[0] : 20,
+      rest: Number.isFinite(parts[1]) && parts[1] >= 0 ? parts[1] : 10,
+      rounds: Number.isFinite(parts[2]) && parts[2] > 0 ? parts[2] : 8
+    };
   }
 
   function renderHiit() {
@@ -2120,16 +2200,38 @@
             renderPlanTab();
             return;
           }
-          hiitState.phase = 'rest';
-          hiitState.remainSec = hiitState.restSec;
-          playBeep(500, 140);
-          speakVi('Nghỉ!');
+          if (hiitState.restSec <= 0) {
+            hiitState.phase = 'work';
+            hiitState.round += 1;
+            hiitState.remainSec = hiitState.workSec;
+            playBeep(880, 150);
+            if (Watch.vibratePhone) Watch.vibratePhone(80);
+            speakVi('Phút ' + hiitState.round + ', bắt đầu!');
+            Watch.pushToWatch({
+              title: '⏱ EMOM Phút ' + hiitState.round + '/' + hiitState.totalRounds,
+              body: hiitState.workSec + ' giây • Giữ nhịp đều!',
+              header: 'EMOM',
+              kind: 'workout'
+            });
+          } else {
+            hiitState.phase = 'rest';
+            hiitState.remainSec = hiitState.restSec;
+            playBeep(500, 140);
+            speakVi('Nghỉ!');
+          }
         } else {
           hiitState.phase = 'work';
           hiitState.round += 1;
           hiitState.remainSec = hiitState.workSec;
           playBeep(880, 140);
+          if (Watch.vibratePhone) Watch.vibratePhone(65);
           speakVi('Vòng ' + hiitState.round + ', bùng nổ!');
+          Watch.pushToWatch({
+            title: '⚡ Vòng ' + hiitState.round + '/' + hiitState.totalRounds,
+            body: hiitState.workSec + 's tập hết sức!',
+            header: 'TABATA / HIIT',
+            kind: 'workout'
+          });
         }
       }
       renderHiit();
@@ -2801,6 +2903,9 @@
       else $('sensorStressSub').textContent = 'Bấm Đọc Stress để kéo dữ liệu từ chip FB058';
     }
     if ($('antiLostToggle')) $('antiLostToggle').checked = Boolean(ws.antiLostEnabled);
+    if ($('breathingLightToggle')) $('breathingLightToggle').checked = Boolean(ws.breathingLightEnabled);
+    recordTodayAndYesterdaySteps(ws);
+    renderSteps7DayChart();
     if ($('powerSavingToggle')) $('powerSavingToggle').checked = Boolean(ws.powerSavingEnabled);
     if ($('dominantHandSelect')) $('dominantHandSelect').value = ws.rightHandMode ? 'right' : 'left';
     if ($('quickViewToggle')) $('quickViewToggle').checked = Boolean(ws.quickViewEnabled);
@@ -3630,7 +3735,7 @@
       try {
         const bundle = {
           app: 'GOOJODOQ AI Fit',
-          version: '3.5.0',
+          version: '3.6.0',
           exportedAt: new Date().toISOString(),
           workoutState: Store.getState(),
           hrHistory: loadMetricHistory(HR_HIST_KEY),
@@ -3643,7 +3748,8 @@
           appTheme: loadAppTheme(),
           fastingState: loadFastingState(),
           prRecords: loadPrRecords(),
-          dailyCheckins: loadAllCheckins()
+          dailyCheckins: loadAllCheckins(),
+          dailyStepsHist: loadDailyStepsHist()
         };
         const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -3679,6 +3785,7 @@
           if (data.fastingState && typeof data.fastingState === 'object') saveFastingState(data.fastingState);
           if (data.prRecords && typeof data.prRecords === 'object') savePrRecords(data.prRecords);
           if (data.dailyCheckins && typeof data.dailyCheckins === 'object') localStorage.setItem(DAILY_CHECKIN_KEY, JSON.stringify(data.dailyCheckins));
+          if (data.dailyStepsHist && typeof data.dailyStepsHist === 'object') saveDailyStepsHist(data.dailyStepsHist);
           renderHeader();
           renderPlanTab();
           renderChat();
@@ -3932,6 +4039,43 @@
       $('quickViewNightOffToggle').addEventListener('change', (e) => {
         if (Watch.setQuickViewNightOff) Watch.setQuickViewNightOff(e.target.checked);
         showToast(e.target.checked ? '🌙 Tắt lắc tay sáng màn ban đêm (22h–07h)!' : '☀ Lắc tay sáng màn hoạt động cả ngày!');
+      });
+    }
+    if ($('breathingLightToggle')) {
+      $('breathingLightToggle').addEventListener('change', (e) => {
+        if (Watch.setBreathingLight) Watch.setBreathingLight(e.target.checked);
+        showToast(e.target.checked ? '✨ Đã bật đèn thở cảnh báo trên FB058!' : '✨ Đã tắt đèn thở cảnh báo trên FB058!');
+      });
+    }
+    if ($('exportCsvBtn')) {
+      $('exportCsvBtn').addEventListener('click', () => {
+        try {
+          const st = Store.getState();
+          const lines = ['\uFEFFNHAT KY TAP LUYEN'];
+          lines.push('Ngay,Buoi tap,Phut,Kcal,Nhip tim (BPM)');
+          (st.workoutLogs || []).forEach((l) => {
+            const dt = new Date(l.timestamp).toLocaleDateString('vi-VN');
+            const title = '"' + String(l.dayTitle || '').replace(/"/g, '""') + '"';
+            lines.push([dt, title, l.durationMin || 0, l.kcal || 0, l.avgHr || ''].join(','));
+          });
+          lines.push('');
+          lines.push('BUOC CHAN THEO NGAY');
+          lines.push('Ngay,So buoc');
+          const sh = loadDailyStepsHist();
+          Object.keys(sh).sort().forEach((k) => lines.push(k + ',' + sh[k]));
+          const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'goojodoq-health-' + new Date().toISOString().slice(0, 10) + '.csv';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast('📊 Đã xuất file CSV mở được bằng Excel / Google Sheets!');
+        } catch (e) {
+          showToast('Lỗi xuất CSV: ' + e.message);
+        }
       });
     }
     if ($('time24hSelect')) {

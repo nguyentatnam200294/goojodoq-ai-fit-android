@@ -89,6 +89,7 @@ class WatchBleService : Service() {
         const val KEY_WATCH_FACE_SLOT = "watch_face_slot"
         const val KEY_QUICK_VIEW_NIGHT_OFF = "quick_view_night_off"
         const val KEY_STEP_LENGTH_CM = "step_length_cm"
+        const val KEY_BREATHING_LIGHT = "breathing_light"
         const val DEFAULT_MAC = "AF:57:10:EA:15:F3"
 
         const val ACTION_START = "com.goojodoq.aifit.START"
@@ -133,6 +134,7 @@ class WatchBleService : Service() {
         const val ACTION_SET_WATCH_FACE_SLOT = "com.goojodoq.aifit.SET_WATCH_FACE_SLOT"
         const val ACTION_QUERY_WATCH_SPORTS = "com.goojodoq.aifit.QUERY_WATCH_SPORTS"
         const val ACTION_SYNC_STRESS = "com.goojodoq.aifit.SYNC_STRESS"
+        const val ACTION_SET_BREATHING_LIGHT = "com.goojodoq.aifit.SET_BREATHING_LIGHT"
         const val ACTION_SYNC_HW_DND = "com.goojodoq.aifit.SYNC_HW_DND"
         const val ACTION_SYNC_HW_SEDENTARY = "com.goojodoq.aifit.SYNC_HW_SEDENTARY"
         const val ACTION_SYNC_ALL = "com.goojodoq.aifit.SYNC_ALL"
@@ -700,6 +702,14 @@ class WatchBleService : Service() {
                     WatchStateBus.addLog("info", "🧠 Đang yêu cầu dữ liệu Stress từ chip FB058...")
                 }
             }
+            ACTION_SET_BREATHING_LIGHT -> {
+                val en = intent.getBooleanExtra(EXTRA_ENABLED, true)
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(KEY_BREATHING_LIGHT, en).apply()
+                WatchStateBus.breathingLightEnabled = en
+                WatchStateBus.emitState()
+                sendCommand(MoyoungProtocol.CMD_SET_BREATHING_LIGHT, MoyoungProtocol.breathingLightPayload(en), "breathing_light")
+                WatchStateBus.addLog("ok", if (en) "✨ Đã bật đèn thở cảnh báo trên FB058." else "✨ Đã tắt đèn thở cảnh báo trên FB058.")
+            }
             ACTION_SYNC_HW_DND -> {
                 val en = intent.getBooleanExtra(EXTRA_ENABLED, true)
                 val s = intent.getIntExtra(EXTRA_START_HOUR, 23).coerceIn(0, 23)
@@ -741,6 +751,8 @@ class WatchBleService : Service() {
                         sendCommand(MoyoungProtocol.CMD_SET_SEDENTARY_REMINDER, MoyoungProtocol.sedentaryReminderPayload(WatchStateBus.sedentaryEnabled), "sync_all_sed")
                         sendCommand(MoyoungProtocol.CMD_SET_QUICK_VIEW_TIME, MoyoungProtocol.quickViewTimePayload(WatchStateBus.quickViewNightOff), "sync_all_qvt")
                         sendCommand(MoyoungProtocol.CMD_SET_STEP_LENGTH, MoyoungProtocol.stepLengthPayload(WatchStateBus.stepLengthCm), "sync_all_stride")
+                        sendCommand(MoyoungProtocol.CMD_SET_METRIC_SYSTEM, MoyoungProtocol.metricSystemPayload(true), "sync_all_metric")
+                        sendCommand(MoyoungProtocol.CMD_SET_BREATHING_LIGHT, MoyoungProtocol.breathingLightPayload(WatchStateBus.breathingLightEnabled), "sync_all_blight")
                     }, 1650L)
                     handler.postDelayed({
                         sendCommand(MoyoungProtocol.CMD_QUERY_MOVEMENT_HEART_RATE, ByteArray(0), "sync_all_sports")
@@ -799,6 +811,7 @@ class WatchBleService : Service() {
         WatchStateBus.watchFaceSlot = prefs.getInt(KEY_WATCH_FACE_SLOT, 1).coerceIn(1, 5)
         WatchStateBus.quickViewNightOff = prefs.getBoolean(KEY_QUICK_VIEW_NIGHT_OFF, true)
         WatchStateBus.stepLengthCm = prefs.getInt(KEY_STEP_LENGTH_CM, 70).coerceIn(40, 110)
+        WatchStateBus.breathingLightEnabled = prefs.getBoolean(KEY_BREATHING_LIGHT, true)
     }
 
     private fun recordWalkHrSample(bpm: Int) {

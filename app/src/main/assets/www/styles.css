@@ -2987,3 +2987,16 @@ button, input, select {
 .search-ex-input:focus {
   border-color: var(--teal-bright);
 }
+
+/* v3.6.0 — Dumbbell Weight Tag */
+.ex-wt-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}

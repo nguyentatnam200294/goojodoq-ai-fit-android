@@ -1,6 +1,6 @@
 {
-  "appVersion": "3.5.0",
-  "buildTime": "2027-01-02T08:48:00+07:00",
-  "title": "GOOJODOQ AI Fit v3.5 — Stress Monitor, Smart Macros & Haptic Polish",
-  "notes": "Đọc mức Căng thẳng (Stress) phần cứng từ FB058 (CMD 0xB9/0x11), Tìm kiếm bài tập tiếng Việt tức thì, 3 Mẫu thực đơn cả ngày 1 chạm (Siết mỡ/Tăng cơ/Ăn nhẹ), Rung phản hồi xúc giác (Haptics) & Nghe / Copy giáo án hôm nay."
+  "appVersion": "3.6.0",
+  "buildTime": "2027-01-02T08:55:00+07:00",
+  "title": "GOOJODOQ AI Fit v3.6 — EMOM Pro, Weight Tracking & 7-Day Steps",
+  "notes": "Chế độ EMOM 10p/15p kèm đẩy từng vòng lên FB058, Lưu mức tạ tay (kg) cho từng bài tập, Biểu đồ bước chân 7 ngày qua, Xuất dữ liệu CSV (Excel/Sheets), Đồng bộ hệ mét km/°C (CMD 26) & Đèn thở FB058 (CMD 120)."
 }

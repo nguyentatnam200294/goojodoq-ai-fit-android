@@ -486,7 +486,7 @@
         <!-- Dedicated Tabata / HIIT Fat-Burn Timer -->
         <div class="card" style="margin-top:12px;">
           <div class="section-head" style="margin:0 0 6px;">
-            <h3 class="card-title" style="margin:0;">⚡ Tabata / HIIT Đốt mỡ nhanh</h3>
+            <h3 class="card-title" style="margin:0;">⚡ Tabata / HIIT / EMOM Đốt mỡ</h3>
             <span class="inline-tag" id="hiitPhaseBadge">Sẵn sàng</span>
           </div>
           <div class="hiit-display" id="hiitTimerDisplay">00:20</div>
@@ -496,6 +496,8 @@
               <option value="20/10/8" selected>Tabata 20/10 × 8 (4p)</option>
               <option value="30/15/8">HIIT 30/15 × 8 (6p)</option>
               <option value="40/20/10">HIIT 40/20 × 10 (10p)</option>
+              <option value="60/0/10">EMOM 10 phút (60s × 10)</option>
+              <option value="60/0/15">EMOM 15 phút (60s × 15)</option>
             </select>
             <button id="hiitStartBtn" class="btn btn-primary btn-xs" type="button">▶ Bắt đầu</button>
             <button id="hiitResetBtn" class="btn btn-ghost btn-xs" type="button">↺ Đặt lại</button>
@@ -660,6 +662,13 @@
               </div>
               <svg id="spo2HistoryChart" viewBox="0 0 200 44" class="sparkline" preserveAspectRatio="none"></svg>
             </div>
+          </div>
+          <div class="chart-box" style="margin-top:8px;">
+            <div class="chart-head">
+              <span>👟 Bước chân 7 ngày qua</span>
+              <strong id="steps7DaySummary">Chưa có dữ liệu</strong>
+            </div>
+            <svg id="steps7DaySvg" viewBox="0 0 210 56" class="weekly-svg"></svg>
           </div>
 
           <div class="sensor-controls-row" style="margin-top:8px;">
@@ -1026,6 +1035,16 @@
           </div>
           <div class="setting-row">
             <div>
+              <div class="setting-name">✨ Đèn thở / Cảnh báo sáng màn (CMD 120)</div>
+              <div class="setting-sub">Đồng bộ hệ mét km/°C &amp; đèn báo trên FB058</div>
+            </div>
+            <label class="switch">
+              <input id="breathingLightToggle" type="checkbox" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <div>
               <div class="setting-name">🕒 Định dạng đồng hồ FB058</div>
               <div class="setting-sub">Đồng bộ thẳng vào chip (CMD 23)</div>
             </div>
@@ -1111,6 +1130,7 @@
             <div class="setting-sub">Xuất toàn bộ giáo án AI, lịch sử tập, nhịp tim, SpO₂ &amp; cân nặng ra file JSON.</div>
             <div class="wf-actions-row" style="margin-top:8px;">
               <button id="exportBackupBtn" class="btn btn-outline btn-xs" type="button">💾 Xuất sao lưu</button>
+              <button id="exportCsvBtn" class="btn btn-outline btn-xs" type="button">📊 Xuất CSV</button>
               <button id="importBackupBtn" class="btn btn-ghost btn-xs" type="button">📥 Khôi phục file</button>
               <input id="importBackupInput" type="file" accept=".json,application/json" class="hidden" />
             </div>
@@ -1124,7 +1144,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <span class="version-badge" id="appVersionLabel">v3.5.0 Native</span>
+            <span class="version-badge" id="appVersionLabel">v3.6.0 Native</span>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>
@@ -1181,6 +1201,10 @@
           <label>
             <span>Nghỉ (giây)</span>
             <input id="editRestInput" type="number" min="10" max="180" step="5" />
+          </label>
+          <label>
+            <span>Mức tạ (kg)</span>
+            <input id="editWeightKgInput" type="number" min="0" max="100" step="0.5" placeholder="0" />
           </label>
         </div>
         <p id="editExTip" class="muted-note"></p>

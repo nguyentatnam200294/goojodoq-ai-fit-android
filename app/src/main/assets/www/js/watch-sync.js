@@ -90,6 +90,7 @@
     watchSports: [],
     stressLevel: 0,
     stressSamples: [],
+    breathingLightEnabled: true,
     scannedDevices: [],
     listeners: new Set(),
     logListeners: new Set()
@@ -230,6 +231,7 @@
           if (Array.isArray(parsedStress)) state.stressSamples = parsedStress;
         } catch (e) { /* ignore */ }
       }
+      state.breathingLightEnabled = typeof s.breathingLightEnabled === 'boolean' ? s.breathingLightEnabled : true;
       state.scannedDevices = Array.isArray(s.scannedDevices) ? s.scannedDevices : [];
       emit();
     } catch (e) {
@@ -334,6 +336,7 @@
       watchSports: state.watchSports,
       stressLevel: state.stressLevel,
       stressSamples: state.stressSamples,
+      breathingLightEnabled: state.breathingLightEnabled,
       scannedDevices: state.scannedDevices,
       isSecure: true,
       supportsBle: hasNative(),
@@ -657,6 +660,10 @@
     return { ok: true, message: '🧠 Đang đọc mức căng thẳng (Stress) từ FB058...' };
   }
 
+  function setBreathingLight(enabled) {
+    if (hasNative()) global.AndroidWatch.setBreathingLight(Boolean(enabled));
+  }
+
   function vibratePhone(ms) {
     const dur = Math.max(10, Math.min(400, Number(ms) || 30));
     if (hasNative()) {
@@ -791,7 +798,7 @@
 
   function getAppVersionName() {
     if (hasNative()) return global.AndroidWatch.getAppVersionName();
-    return '3.5.0';
+    return '3.6.0';
   }
 
   function checkApkUpdate() {
@@ -896,6 +903,7 @@
     setWatchFaceSlot: setWatchFaceSlot,
     queryWatchSports: queryWatchSports,
     syncStress: syncStress,
+    setBreathingLight: setBreathingLight,
     vibratePhone: vibratePhone,
     onShortcut: onShortcut,
     setKeepScreenOn: setKeepScreenOn,
