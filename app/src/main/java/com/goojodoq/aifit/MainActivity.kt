@@ -19,6 +19,7 @@ import android.os.VibratorManager
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.text.TextUtils
+import android.view.KeyEvent
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -47,6 +48,8 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
     private var fellBackToLocal = false
     private var didAutoCheckUpdate = false
     private var pendingShortcutAction: String? = null
+    @Volatile
+    private var workoutKeyControlEnabled = false
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -183,6 +186,20 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         super.onNewIntent(intent)
         setIntent(intent)
         handleShortcutIntent(intent)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (workoutKeyControlEnabled && ::webView.isInitialized) {
+            if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
+                webView.evaluateJavascript("if(window.onNativeVolumeKey){window.onNativeVolumeKey('up');}", null)
+                return true
+            }
+            if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+                webView.evaluateJavascript("if(window.onNativeVolumeKey){window.onNativeVolumeKey('down');}", null)
+                return true
+            }
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     private fun handleShortcutIntent(inIntent: Intent?) {
@@ -832,6 +849,11 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
                     WatchStateBus.addLog("warn", "Không mở được bảng chia sẻ Android.")
                 }
             }
+        }
+
+        @JavascriptInterface
+        fun setWorkoutKeyControl(enabled: Boolean) {
+            workoutKeyControlEnabled = enabled
         }
 
         @JavascriptInterface

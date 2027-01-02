@@ -189,6 +189,14 @@
           <button class="checkin-pill" type="button" data-mood="sore">🤕 Đau mỏi</button>
         </div>
 
+        <!-- Auto-Ticking 4 Daily Health Habits -->
+        <div id="dailyHabitsBar" class="habits-bar" aria-label="4 mục tiêu sức khỏe hôm nay">
+          <div class="habit-pill" id="habitWorkoutPill">🏋 Tập</div>
+          <div class="habit-pill" id="habitStepsPill">👟 Bước</div>
+          <div class="habit-pill" id="habitWaterPill">💧 Nước</div>
+          <div class="habit-pill" id="habitProteinPill">🍗 Đạm</div>
+        </div>
+
         <!-- 7-day strip -->
         <div class="section-head">
           <h2>Lịch tập 7 ngày <span class="muted-tag">Thay 120+ bài cũ</span></h2>
@@ -259,6 +267,10 @@
                 <option value="female">Nữ</option>
               </select>
             </label>
+            <label class="mini-select-wrap">
+              <span>Mục tiêu (kg)</span>
+              <input id="bodyTargetWeightInput" type="number" step="0.5" min="35" max="180" placeholder="65" />
+            </label>
           </div>
           <button id="saveBodyMetricsBtn" class="btn btn-primary btn-xs" style="width:100%; margin-top:8px;" type="button">💾 Lưu chỉ số &amp; Đồng bộ vào chip FB058</button>
           <div class="macro-grid">
@@ -285,6 +297,7 @@
               <span id="whtrStatusText">Tỷ lệ Eo / Cao (WHtR)</span>
             </div>
           </div>
+          <div id="goalForecastText" class="goal-forecast-box">Nhập cân nặng hiện tại &amp; mục tiêu để AI dự báo ngày đạt form!</div>
           <div class="chart-box" style="margin-top:8px;">
             <div class="chart-head">
               <span>Biểu đồ Cân nặng</span>
@@ -426,6 +439,7 @@
             <button id="toggleSoundBtn" class="chip-icon-btn active" type="button" title="Bật/tắt tiếng bíp">🔊</button>
             <button id="toggleVoiceBtn" class="chip-icon-btn active" type="button" title="Bật/tắt giọng đọc tiếng Việt">🗣</button>
             <button id="toggleTempoBtn" class="chip-icon-btn" type="button" title="Nhịp đếm Tempo 2-1 (Hạ 2s – Đẩy 1s)">🥁</button>
+            <button id="prepCountdownBtn" class="chip-icon-btn active" type="button" title="Đếm ngược 3-2-1 chuẩn bị vào tư thế trước khi tập">3s</button>
           </div>
         </div>
 
@@ -490,6 +504,7 @@
           </div>
 
           <p class="player-tip" id="playerTip">Hạ chậm 2 giây, đẩy mạnh lên, giữ thân thẳng.</p>
+          <button id="speakTipBtn" class="btn btn-ghost btn-xs" type="button" style="margin-bottom:6px;">🔊 Đọc kỹ thuật động tác</button>
 
           <div class="player-next-preview" id="playerNextPreview">Tiếp theo: Nhún tay sau trên ghế</div>
 
@@ -1192,7 +1207,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <span class="version-badge" id="appVersionLabel">v3.8.0 Native</span>
+            <button class="version-badge version-btn" id="appVersionLabel" type="button" title="Xem tính năng bản v4.0.0 Ultra">v4.0.0 Ultra ℹ</button>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>
@@ -1475,6 +1490,24 @@
         <button id="warmupResetBtn" class="btn btn-ghost btn-sm" type="button">↺ Làm lại</button>
       </div>
       <div id="warmupStepsList" class="warmup-list"></div>
+    </div>
+  </div>
+
+  <!-- Modal: What's New & Device Info (v4.0.0 Ultra) -->
+  <div id="whatsNewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-compact">
+      <div class="modal-head">
+        <h3>✨ GOOJODOQ AI Fit v4.0.0 Ultra</h3>
+        <button class="modal-close" type="button" data-close-modal="whatsNewModal">×</button>
+      </div>
+      <div class="whatsnew-list">
+        <div>• <strong>Phím âm lượng khi tập:</strong> Tăng = Đếm lần / Bỏ qua nghỉ • Giảm = Tạm dừng</div>
+        <div>• <strong>4 Thói quen tự tích (4/4):</strong> Tập • Bước • Nước • Đạm — báo rung FB058</div>
+        <div>• <strong>Dự báo ngày đạt form:</strong> Tính theo tốc độ giảm mỡ an toàn 0.5 kg/tuần</div>
+        <div>• <strong>Đếm ngược 3-2-1 &amp; Đọc kỹ thuật:</strong> Vào tư thế chuẩn trước khi bắt đầu</div>
+        <div>• <strong>Thay thế trọn vẹn Da Fit:</strong> BLE 0xFEEA, Nhịp tim, SpO₂, Stress, Giấc ngủ, Nhạc, Maps, Thời tiết, Báo thức, Camera &amp; Widget</div>
+      </div>
+      <div id="whatsNewDeviceInfo" class="diag-box" style="margin-top:10px;"></div>
     </div>
   </div>
 

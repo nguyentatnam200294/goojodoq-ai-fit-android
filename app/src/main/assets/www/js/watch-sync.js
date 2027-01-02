@@ -690,6 +690,19 @@
     return false;
   }
 
+  function setWorkoutKeyControl(enabled) {
+    if (hasNative()) global.AndroidWatch.setWorkoutKeyControl(Boolean(enabled));
+  }
+
+  const volumeKeyListeners = new Set();
+  global.onNativeVolumeKey = function (dir) {
+    volumeKeyListeners.forEach((fn) => { try { fn(String(dir || '')); } catch (e) { /* ignore */ } });
+  };
+  function onVolumeKey(fn) {
+    volumeKeyListeners.add(fn);
+    return () => volumeKeyListeners.delete(fn);
+  }
+
   function vibratePhone(ms) {
     const dur = Math.max(10, Math.min(400, Number(ms) || 30));
     if (hasNative()) {
@@ -824,7 +837,7 @@
 
   function getAppVersionName() {
     if (hasNative()) return global.AndroidWatch.getAppVersionName();
-    return '3.8.0';
+    return '4.0.0';
   }
 
   function checkApkUpdate() {
@@ -933,6 +946,8 @@
     isBatteryOptimizationIgnored: isBatteryOptimizationIgnored,
     openBatteryOptimizationSettings: openBatteryOptimizationSettings,
     shareText: shareText,
+    setWorkoutKeyControl: setWorkoutKeyControl,
+    onVolumeKey: onVolumeKey,
     vibratePhone: vibratePhone,
     onShortcut: onShortcut,
     setKeepScreenOn: setKeepScreenOn,

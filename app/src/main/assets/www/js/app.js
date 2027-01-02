@@ -247,6 +247,7 @@
     if (typeof renderPrWall === 'function') renderPrWall();
     if (typeof renderReadinessCard === 'function') renderReadinessCard();
     if (typeof renderCheckinBar === 'function') renderCheckinBar();
+    if (typeof renderDailyHabits === 'function') renderDailyHabits();
     strip.innerHTML = st.weekPlan.map((d) => {
       const classes = ['day-pill'];
       if (d.dayIndex === st.selectedDayIndex) classes.push('active');
@@ -859,6 +860,7 @@
     $('toggleSoundBtn').classList.toggle('active', Boolean(st.profile.soundEnabled));
     $('toggleVoiceBtn').classList.toggle('active', Boolean(st.profile.voiceEnabled));
     if ($('toggleTempoBtn')) $('toggleTempoBtn').classList.toggle('active', Boolean(tempoEnabled));
+    if ($('prepCountdownBtn')) $('prepCountdownBtn').classList.toggle('active', Boolean(prepCountdownEnabled));
 
     $('workoutDayLabel').textContent = 'NGÀY ' + day.shortLabel + ' • AI v' + st.planVersion;
     $('workoutTitle').textContent = day.title;
@@ -1114,6 +1116,7 @@
   function openWorkoutCompleteModal() {
     clearPlayerTimers();
     stopTempoPacer();
+    stopPrepCountdown();
     updateScreenWakeLock();
     const day = getActiveDay();
     const stats = Store.estimateDayStats(day);
@@ -1489,6 +1492,9 @@
       warmupState.running
     );
     Watch.setKeepScreenOn(active);
+    if (Watch.setWorkoutKeyControl) {
+      Watch.setWorkoutKeyControl(Boolean(player && player.phase !== 'idle'));
+    }
   }
 
   function getWarmupList() {
@@ -1786,6 +1792,91 @@
     try { localStorage.setItem(DAILY_CHECKIN_KEY, JSON.stringify(all)); } catch (e) { /* ignore */ }
   }
 
+  // ==================== v4.0.0 ULTRA: 4-HABIT AUTO TRACKER & 3-2-1 PREP ====================
+  const PREP_3S_KEY = 'goojodoq_prep_3s_v1';
+  const PERFECT_DAY_KEY = 'goojodoq_perfect_day_v1';
+  let prepCountdownEnabled = true;
+  try {
+    const savedPrep = localStorage.getItem(PREP_3S_KEY);
+    if (savedPrep === '0') prepCountdownEnabled = false;
+  } catch (e) { /* ignore */ }
+  let prepTimerId = null;
+  let prepCountdownRunning = false;
+
+  function stopPrepCountdown() {
+    if (prepTimerId) {
+      clearInterval(prepTimerId);
+      prepTimerId = null;
+    }
+    prepCountdownRunning = false;
+  }
+
+  function runPrepCountdownThenStart() {
+    if (prepCountdownRunning) return;
+    prepCountdownRunning = true;
+    let left = 3;
+    const renderPrep = () => {
+      if ($('playerPhaseBadge')) $('playerPhaseBadge').textContent = 'CHUẨN BỊ';
+      if ($('timerMainVal')) $('timerMainVal').textContent = String(left);
+      if ($('timerUnit')) $('timerUnit').textContent = 'vào tư thế!';
+      setRingProgress(left / 3);
+    };
+    renderPrep();
+    playBeep(600, 80);
+    if (Watch.vibratePhone) Watch.vibratePhone(35);
+    prepTimerId = setInterval(() => {
+      left -= 1;
+      if (left <= 0) {
+        stopPrepCountdown();
+        startWorkPhase();
+        return;
+      }
+      renderPrep();
+      playBeep(600, 80);
+    }, 1000);
+  }
+
+  function renderDailyHabits() {
+    if (!$('dailyHabitsBar')) return;
+    const st = Store.getState();
+    const ws = Watch.getStatus();
+    const todayIso = dateIsoLocal(new Date());
+    const doneWorkout = (st.workoutLogs || []).some((l) => dateIsoLocal(new Date(l.timestamp)) === todayIso);
+    const doneSteps = (Number(ws.steps) || 0) >= (Number(ws.goalSteps) || 8000);
+    const doneWater = getTodayWaterMl() >= getWaterTargetMl();
+    const meals = getTodayMeals();
+    const proNow = meals.reduce((s, x) => s + (Number(x.protein) || 0), 0);
+    const proGoal = Math.round(getMacroTargets().protein * 0.85);
+    const doneProtein = proNow >= proGoal;
+
+    const setPill = (id, label, ok) => {
+      const el = $(id);
+      if (!el) return;
+      el.classList.toggle('done', ok);
+      el.textContent = (ok ? '✓ ' : '') + label;
+    };
+    setPill('habitWorkoutPill', '🏋 Tập', doneWorkout);
+    setPill('habitStepsPill', '👟 Bước', doneSteps);
+    setPill('habitWaterPill', '💧 Nước', doneWater);
+    setPill('habitProteinPill', '🍗 Đạm', doneProtein);
+
+    if (doneWorkout && doneSteps && doneWater && doneProtein) {
+      try {
+        if (localStorage.getItem(PERFECT_DAY_KEY) !== todayIso) {
+          localStorage.setItem(PERFECT_DAY_KEY, todayIso);
+          Watch.pushToWatch({
+            title: '🏆 HOÀN HẢO 4/4 HÔM NAY!',
+            body: 'Đủ Tập • Bước • Nước • Đạm! Quá xuất sắc!',
+            header: 'PERFECT DAY',
+            kind: 'upgrade'
+          });
+          if (Watch.vibratePhone) Watch.vibratePhone(150);
+          showToast('🏆 Chúc mừng! Bạn đã đạt Hoàn hảo 4/4 mục tiêu hôm nay!');
+        }
+      } catch (e) { /* ignore */ }
+    }
+  }
+
   function renderCheckinBar() {
     const bar = $('checkinBar');
     if (!bar) return;
@@ -1967,6 +2058,7 @@
     const target = getWaterTargetMl();
     if ($('waterProgressText')) $('waterProgressText').textContent = cur + ' / ' + target + ' ml';
     if ($('waterBarFill')) $('waterBarFill').style.width = Math.min(100, Math.round((cur / Math.max(1, target)) * 100)) + '%';
+    if (typeof renderDailyHabits === 'function') renderDailyHabits();
   }
 
   function addWaterMl(delta) {
@@ -2102,6 +2194,7 @@
         )).join('')
         : '<div class="setting-sub">Chưa ghi món nào hôm nay — bấm chọn nhanh ở trên nhé!</div>';
     }
+    if (typeof renderDailyHabits === 'function') renderDailyHabits();
   }
 
   function addMealEntry(name, kcal, protein) {
@@ -2347,6 +2440,9 @@
     if ($('bodyWaistInput') && !$('bodyWaistInput').matches(':focus') && m.waist) $('bodyWaistInput').value = m.waist;
     if ($('bodyAgeInput') && !$('bodyAgeInput').matches(':focus') && m.age) $('bodyAgeInput').value = m.age;
     if ($('bodyGenderSelect') && m.gender) $('bodyGenderSelect').value = m.gender;
+    if ($('bodyTargetWeightInput') && !$('bodyTargetWeightInput').matches(':focus') && m.targetWeight) {
+      $('bodyTargetWeightInput').value = m.targetWeight;
+    }
 
     if (m.weight && m.height) {
       const hm = m.height / 100;
@@ -2373,6 +2469,23 @@
       } else {
         if ($('whtrVal')) $('whtrVal').textContent = '--';
         if ($('whtrStatusText')) $('whtrStatusText').textContent = 'Nhập vòng eo để tính';
+      }
+      const fcEl = $('goalForecastText');
+      if (fcEl) {
+        const tw = Number(m.targetWeight) || 0;
+        if (tw > 0) {
+          const diff = m.weight - tw;
+          if (Math.abs(diff) < 0.3) {
+            fcEl.textContent = '🎉 Tuyệt vời! Bạn đã đạt cân nặng mục tiêu ' + tw + ' kg!';
+          } else {
+            const weeks = Math.max(1, Math.ceil(Math.abs(diff) / 0.5));
+            const eta = new Date(Date.now() + weeks * 7 * 86400000);
+            const etaStr = eta.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+            fcEl.textContent = '🎯 ' + (diff > 0 ? 'Giảm ' : 'Tăng ') + Math.abs(diff).toFixed(1) + ' kg • ~' + weeks + ' tuần (dự kiến ' + etaStr + ')';
+          }
+        } else {
+          fcEl.textContent = 'Nhập cân nặng mục tiêu để AI dự báo ngày đạt form!';
+        }
       }
     }
 
@@ -3362,8 +3475,10 @@
     });
 
     $('primaryActionBtn').addEventListener('click', () => {
+      if (prepCountdownRunning) return;
       if (player.phase === 'idle') {
-        startWorkPhase();
+        if (prepCountdownEnabled) runPrepCountdownThenStart();
+        else startWorkPhase();
       } else if (player.phase === 'rest') {
         clearInterval(player.timerId);
         moveToNextWorkStep();
@@ -3818,7 +3933,7 @@
       try {
         const bundle = {
           app: 'GOOJODOQ AI Fit',
-          version: '3.8.0',
+          version: '4.0.0',
           exportedAt: new Date().toISOString(),
           workoutState: Store.getState(),
           hrHistory: loadMetricHistory(HR_HIST_KEY),
@@ -4281,6 +4396,74 @@
         showToast('🩺 Hoàn tất chẩn đoán kết nối FB058!');
       });
     }
+
+    // v4.0.0 Ultra — 3s Prep Toggle, Speak Tip, What's New Modal & Volume-Key Controls
+    if ($('prepCountdownBtn')) {
+      $('prepCountdownBtn').addEventListener('click', () => {
+        prepCountdownEnabled = !prepCountdownEnabled;
+        try { localStorage.setItem(PREP_3S_KEY, prepCountdownEnabled ? '1' : '0'); } catch (e) { /* ignore */ }
+        renderWorkoutTab();
+        showToast(prepCountdownEnabled ? '⏱ Bật đếm ngược 3-2-1 vào tư thế!' : '⏱ Tắt đếm ngược 3-2-1');
+      });
+    }
+    if ($('speakTipBtn')) {
+      $('speakTipBtn').addEventListener('click', () => {
+        const ex = getCurrentExercise();
+        if (!ex || !ex.tip) return;
+        const st = Store.getState();
+        if (!st.profile.voiceEnabled) {
+          Store.updateProfile({ voiceEnabled: true });
+          renderWorkoutTab();
+        }
+        speakVi(ex.name + '. ' + ex.tip);
+        showToast('🔊 Đang đọc kỹ thuật động tác!');
+      });
+    }
+    if ($('appVersionLabel')) {
+      $('appVersionLabel').addEventListener('click', () => {
+        const infoBox = $('whatsNewDeviceInfo');
+        if (infoBox) {
+          const ws = Watch.getStatus();
+          const ver = Watch.getAppVersionName ? Watch.getAppVersionName() : '4.0.0';
+          infoBox.innerHTML =
+            '<div class="diag-line"><strong>Phiên bản:</strong> v' + escapeHtml(ver) + ' Ultra</div>' +
+            '<div class="diag-line"><strong>Đồng hồ:</strong> ' + escapeHtml(ws.bleDeviceName || 'GOOJODOQ FB058') + ' (' + escapeHtml(ws.bleAddress || '') + ')</div>' +
+            '<div class="diag-line"><strong>Trạng thái BLE:</strong> ' + (ws.bleConnected ? ('Đã kết nối • MTU ' + ws.mtu) : 'Đang chờ kết nối') + '</div>';
+        }
+        openModal('whatsNewModal');
+      });
+    }
+    if (Watch.onVolumeKey) {
+      Watch.onVolumeKey((dir) => {
+        if (player.phase === 'idle') return;
+        if (dir === 'up') {
+          if (player.phase === 'rest') {
+            clearInterval(player.timerId);
+            moveToNextWorkStep();
+            if (Watch.vibratePhone) Watch.vibratePhone(35);
+          } else {
+            const ex = getCurrentExercise();
+            if (!ex) return;
+            if (ex.type === 'time') {
+              advanceAfterSet();
+            } else {
+              if (activeRepsLeft <= 0) activeRepsLeft = Number(ex.target) || 1;
+              activeRepsLeft -= 1;
+              playBeep(680, 55);
+              if (Watch.vibratePhone) Watch.vibratePhone(25);
+              if (activeRepsLeft <= 0) advanceAfterSet();
+              else renderWorkoutTab();
+            }
+          }
+        } else if (dir === 'down') {
+          player.paused = !player.paused;
+          updateScreenWakeLock();
+          renderWorkoutTab();
+          if (Watch.vibratePhone) Watch.vibratePhone(40);
+          showToast(player.paused ? '⏸ Đã tạm dừng (Phím giảm âm lượng)' : '▶ Tiếp tục tập!');
+        }
+      });
+    }
     if ($('exportCsvBtn')) {
       $('exportCsvBtn').addEventListener('click', () => {
         try {
@@ -4597,11 +4780,12 @@
       const waist = parseFloat($('bodyWaistInput').value) || 0;
       const age = Math.max(12, Math.min(90, parseInt($('bodyAgeInput').value, 10) || 25));
       const gender = $('bodyGenderSelect').value === 'female' ? 'female' : 'male';
+      const targetWeight = $('bodyTargetWeightInput') ? (parseFloat($('bodyTargetWeightInput').value) || 0) : 0;
       if (!w || w < 30 || w > 200 || !h || h < 120 || h > 220) {
         showToast('Hãy nhập cân nặng (30–200kg) và chiều cao (120–220cm) hợp lệ nhé!');
         return;
       }
-      const metrics = { weight: w, height: h, waist: waist, age: age, gender: gender, updatedAt: Date.now() };
+      const metrics = { weight: w, height: h, waist: waist, age: age, gender: gender, targetWeight: targetWeight, updatedAt: Date.now() };
       try { localStorage.setItem(BODY_METRICS_KEY, JSON.stringify(metrics)); } catch (e) { /* ignore */ }
       pushMetricSample(WEIGHT_HIST_KEY, w);
       renderBodyMetrics();
@@ -4678,6 +4862,7 @@
       renderWatchMirrors();
       renderWatchTab();
       renderPrWall();
+      renderDailyHabits();
     });
     Watch.onLog(() => {
       if (logsExpanded) renderWatchTab();

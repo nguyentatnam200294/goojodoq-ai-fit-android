@@ -3064,3 +3064,52 @@ button, input, select {
   font-size: 0.73rem;
   color: var(--text);
 }
+
+/* v4.0.0 Ultra — Daily 4-Habit Checklist, Goal Forecaster & What's New */
+.habits-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.habit-pill {
+  text-align: center;
+  padding: 6px 4px;
+  border-radius: 10px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: rgba(148, 163, 184, 0.08);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.habit-pill.done {
+  background: rgba(163, 230, 53, 0.16);
+  border-color: rgba(163, 230, 53, 0.5);
+  color: var(--lime);
+}
+
+.goal-forecast-box {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: 0.73rem;
+  color: var(--teal-bright);
+  background: rgba(45, 212, 191, 0.1);
+  border: 1px solid rgba(45, 212, 191, 0.25);
+  text-align: center;
+}
+
+.version-btn {
+  cursor: pointer;
+}
+
+.whatsnew-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--text);
+}
