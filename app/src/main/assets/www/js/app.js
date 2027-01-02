@@ -1274,20 +1274,136 @@
     switchTab('tab-plan');
   }
 
-  // ==================== AI CHAT ====================
+  // ==================== AI CHAT & GEMINI PRO / VISION (v4.4.0) ====================
+  let pendingChatImage = null;
+
+  function buildCurrentHealthCtx() {
+    const ws = Watch.getStatus();
+    const bm = loadBodyMetrics();
+    const meals = getTodayMeals();
+    const targets = getMacroTargets();
+    const fCtx = loadFastingState();
+    return {
+      steps: ws.steps || 0,
+      heartRate: ws.heartRate || 0,
+      spo2: ws.spo2 || 0,
+      sleepTotalMin: ws.sleepTotalMin || 0,
+      kcalEaten: meals.reduce((s, x) => s + (Number(x.kcal) || 0), 0),
+      kcalTarget: targets.kcal,
+      proteinEaten: meals.reduce((s, x) => s + (Number(x.protein) || 0), 0),
+      proteinTarget: targets.protein,
+      waterMl: getTodayWaterMl(),
+      waterTargetMl: getWaterTargetMl(),
+      weight: bm.weight || Store.getState().profile.weightKg || 0,
+      readinessScore: computeReadinessScore(),
+      energyMood: getTodayMood(),
+      fastingActive: fCtx.active,
+      fastingElapsedHrs: fCtx.active ? Math.max(0, (Date.now() - fCtx.startTime) / 3600000) : 0,
+      fastingTargetHrs: fCtx.targetHours,
+      maxStepsPr: loadPrRecords().maxSteps
+    };
+  }
+
+  function clearPendingChatImage() {
+    pendingChatImage = null;
+    const bar = $('chatPhotoPreviewBar');
+    if (bar) bar.classList.add('hidden');
+    if ($('chatPhotoThumb')) $('chatPhotoThumb').src = '';
+    if ($('chatPhotoInput')) $('chatPhotoInput').value = '';
+  }
+
+  function resizeImageFileForGemini(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Không đọc được ảnh'));
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Định dạng ảnh không hợp lệ'));
+        img.onload = () => {
+          const drawScaled = (maxDim, quality) => {
+            const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+            const w = Math.max(1, Math.round((img.width || 1) * scale));
+            const h = Math.max(1, Math.round((img.height || 1) * scale));
+            const cv = document.createElement('canvas');
+            cv.width = w;
+            cv.height = h;
+            const ctx = cv.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            return cv.toDataURL('image/jpeg', quality);
+          };
+          const fullUrl = drawScaled(900, 0.78);
+          const thumbUrl = drawScaled(160, 0.65);
+          const base64 = fullUrl.split(',')[1] || '';
+          resolve({ mimeType: 'image/jpeg', base64: base64, thumbDataUrl: thumbUrl });
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function copyPlainTextSafe(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(() => fallbackCopyText(text));
+    }
+    return fallbackCopyText(text);
+  }
+
+  function fallbackCopyText(text) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    } catch (e) { /* ignore */ }
+  }
+
+  function launchGeminiProApp(customQuestion) {
+    if (!AI.buildGeminiProPrompt) return;
+    const promptText = AI.buildGeminiProPrompt(customQuestion, Store.getState(), buildCurrentHealthCtx());
+    copyPlainTextSafe(promptText);
+    iosHaptic(18);
+    showToast('📋 Đã copy toàn bộ hồ sơ + dữ liệu FB058 — mở Gemini Pro và dán hỏi nhé!', 3800);
+    setTimeout(() => {
+      if (Watch.openExternalUrl) Watch.openExternalUrl('https://gemini.google.com/app');
+      else window.open('https://gemini.google.com/app', '_blank', 'noopener');
+    }, 350);
+  }
+
+  function openGeminiSetupModal() {
+    const p = Store.getState().profile || {};
+    if ($('aiModalKeyInput')) $('aiModalKeyInput').value = p.geminiApiKey || '';
+    if ($('aiModalModelSelect')) $('aiModalModelSelect').value = (p.geminiModel && AI.GEMINI_MODELS && AI.GEMINI_MODELS[p.geminiModel]) ? p.geminiModel : 'gemini-2.5-flash';
+    if ($('aiModalPersonaSelect')) $('aiModalPersonaSelect').value = (p.aiPersona && AI.AI_PERSONAS && AI.AI_PERSONAS[p.aiPersona]) ? p.aiPersona : 'balanced';
+    const stEl = $('geminiTestStatus');
+    if (stEl) {
+      stEl.className = 'gemini-status-line';
+      stEl.textContent = (p.geminiApiKey || '').trim() ? 'Đã lưu key — bấm Kiểm tra kết nối để test' : 'Chưa gắn API Key';
+    }
+    openModal('geminiSetupModal');
+  }
+
   function renderChat() {
     const st = Store.getState();
     const hasKey = Boolean((st.profile.geminiApiKey || '').trim());
+    const modelName = (AI.GEMINI_MODELS && AI.GEMINI_MODELS[st.profile.geminiModel]) || 'Gemini 2.5 Flash';
     $('aiEngineModeLabel').textContent = hasKey
-      ? 'Đang bật Gemini 2.5 Flash • Tự động đẩy FB058'
-      : 'AI nội bộ thông minh • Tự động đẩy FB058';
+      ? ('✨ ' + modelName + ' • Tự động đẩy FB058')
+      : 'AI nội bộ • Bấm ⚙ Gemini để gắn key / mở Pro';
 
     const box = $('chatMessages');
     box.innerHTML = st.chatMessages.map((m, idx) => {
+      const thumbHtml = m.imageThumb
+        ? '<img class="chat-user-thumb" src="' + m.imageThumb + '" alt="Ảnh đã gửi" />'
+        : '';
       let extra = '';
       if (m.pendingUpgrade && Array.isArray(m.pendingUpgrade.changes) && m.pendingUpgrade.changes.length) {
         const applied = m.applied;
-        extra =
+        extra +=
           '<div class="chat-change-card">' +
             '<div class="chat-change-head">Thay đổi đề xuất (AI v' + m.pendingUpgrade.newVersion + '):</div>' +
             '<ul>' + m.pendingUpgrade.changes.map((c) => '<li>' + escapeHtml(c) + '</li>').join('') + '</ul>' +
@@ -1296,7 +1412,17 @@
               : '<button type="button" class="btn btn-primary btn-xs" data-apply-msg="' + idx + '">Áp dụng & Đẩy lên đồng hồ</button>') +
           '</div>';
       }
-      return '<div class="chat-msg ' + (m.role === 'user' ? 'user' : 'assistant') + '">' + formatSimpleMarkdown(m.text) + extra + '</div>';
+      if (m.detectedMeal && m.detectedMeal.name && m.detectedMeal.kcal > 0) {
+        extra +=
+          '<div class="chat-meal-card">' +
+            '<div><strong>🍽 ' + escapeHtml(m.detectedMeal.name) + '</strong> • ~' + m.detectedMeal.kcal + ' kcal • ~' + (m.detectedMeal.protein || 0) + 'g đạm</div>' +
+            (m.mealLogged
+              ? '<span style="color:#4ade80;font-weight:700;font-size:0.72rem;">✓ Đã lưu vào Nhật ký bữa ăn hôm nay</span>'
+              : '<button type="button" class="btn btn-primary btn-xs" data-log-meal="' + idx + '">+ Lưu vào Nhật ký bữa ăn</button>') +
+          '</div>';
+      }
+      const badgeHtml = m.modelUsed ? '<div class="chat-model-badge">✨ ' + escapeHtml(m.modelUsed) + '</div>' : '';
+      return '<div class="chat-msg ' + (m.role === 'user' ? 'user' : 'assistant') + '">' + thumbHtml + formatSimpleMarkdown(m.text) + extra + badgeHtml + '</div>';
     }).join('');
 
     box.querySelectorAll('[data-apply-msg]').forEach((btn) => {
@@ -1312,6 +1438,30 @@
       });
     });
 
+    box.querySelectorAll('[data-log-meal]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.dataset.logMeal, 10);
+        const cur = Store.getState();
+        const msg = cur.chatMessages[idx];
+        if (!msg || !msg.detectedMeal || msg.mealLogged) return;
+        const meals = getTodayMeals();
+        meals.push({
+          name: msg.detectedMeal.name,
+          kcal: Number(msg.detectedMeal.kcal) || 0,
+          protein: Number(msg.detectedMeal.protein) || 0,
+          time: new Date().toISOString()
+        });
+        saveTodayMeals(meals);
+        msg.mealLogged = true;
+        Store.saveState(cur);
+        renderDailyMeals();
+        renderDailyHabits();
+        renderChat();
+        iosHaptic(18);
+        showToast('🍽 Đã lưu "' + msg.detectedMeal.name + '" vào Nhật ký bữa ăn!');
+      });
+    });
+
     requestAnimationFrame(() => {
       box.scrollTop = box.scrollHeight;
       const aiPanel = $('tab-ai');
@@ -1323,14 +1473,26 @@
 
   async function sendChatPrompt(text) {
     const clean = (text || '').trim();
-    if (!clean) return;
+    const img = pendingChatImage;
+    if (!clean && !img) return;
+    clearPendingChatImage();
 
+    const promptToSend = clean || 'Phân tích ảnh này giúp tôi (nếu là món ăn hãy ước tính calo & đạm).';
     const st = Store.getState();
     st.chatMessages.push({
       role: 'user',
       timestamp: new Date().toISOString(),
-      text: clean
+      text: promptToSend,
+      imageThumb: img ? img.thumbDataUrl : null
     });
+    // Prune older image thumbnails to keep localStorage lightweight
+    let thumbCount = 0;
+    for (let i = st.chatMessages.length - 1; i >= 0; i--) {
+      if (st.chatMessages[i].imageThumb) {
+        thumbCount++;
+        if (thumbCount > 5) st.chatMessages[i].imageThumb = null;
+      }
+    }
     Store.saveState(st);
     $('chatInput').value = '';
     renderChat();
@@ -1340,31 +1502,8 @@
     btn.textContent = '...';
 
     try {
-      const ws = Watch.getStatus();
-      const bm = loadBodyMetrics();
-      const meals = getTodayMeals();
-      const targets = getMacroTargets();
-      const fCtx = loadFastingState();
-      const healthCtx = {
-        steps: ws.steps || 0,
-        heartRate: ws.heartRate || 0,
-        spo2: ws.spo2 || 0,
-        sleepTotalMin: ws.sleepTotalMin || 0,
-        kcalEaten: meals.reduce((s, x) => s + (Number(x.kcal) || 0), 0),
-        kcalTarget: targets.kcal,
-        proteinEaten: meals.reduce((s, x) => s + (Number(x.protein) || 0), 0),
-        proteinTarget: targets.protein,
-        waterMl: getTodayWaterMl(),
-        waterTargetMl: getWaterTargetMl(),
-        weight: bm.weight || 0,
-        readinessScore: computeReadinessScore(),
-        energyMood: getTodayMood(),
-        fastingActive: fCtx.active,
-        fastingElapsedHrs: fCtx.active ? Math.max(0, (Date.now() - fCtx.startTime) / 3600000) : 0,
-        fastingTargetHrs: fCtx.targetHours,
-        maxStepsPr: loadPrRecords().maxSteps
-      };
-      const result = await AI.callGeminiCoach(clean, Store.getState(), healthCtx);
+      const healthCtx = buildCurrentHealthCtx();
+      const result = await AI.callGeminiCoach(promptToSend, Store.getState(), healthCtx, img);
       const cur = Store.getState();
       const autoApply = Boolean(result.upgrade && cur.profile.autoPushWatch);
       cur.chatMessages.push({
@@ -1372,7 +1511,10 @@
         timestamp: new Date().toISOString(),
         text: result.reply,
         pendingUpgrade: result.upgrade || null,
-        applied: autoApply
+        applied: autoApply,
+        detectedMeal: result.detectedMeal || null,
+        mealLogged: false,
+        modelUsed: result.modelUsed || null
       });
       Store.saveState(cur);
 
@@ -3867,6 +4009,93 @@
       e.preventDefault();
       sendChatPrompt($('chatInput').value);
     });
+    if ($('openGeminiSetupBtn')) {
+      $('openGeminiSetupBtn').addEventListener('click', openGeminiSetupModal);
+    }
+    if ($('openAiStudioBtn')) {
+      $('openAiStudioBtn').addEventListener('click', () => {
+        if (Watch.openExternalUrl) Watch.openExternalUrl('https://aistudio.google.com/apikey');
+        else window.open('https://aistudio.google.com/apikey', '_blank', 'noopener');
+      });
+    }
+    if ($('testGeminiKeyBtn')) {
+      $('testGeminiKeyBtn').addEventListener('click', async () => {
+        const key = $('aiModalKeyInput') ? $('aiModalKeyInput').value.trim() : '';
+        const model = $('aiModalModelSelect') ? $('aiModalModelSelect').value : 'gemini-2.5-flash';
+        const stEl = $('geminiTestStatus');
+        if (stEl) {
+          stEl.className = 'gemini-status-line';
+          stEl.textContent = 'Đang kiểm tra kết nối...';
+        }
+        const res = await AI.testGeminiConnection(key, model);
+        if (stEl) {
+          if (res.ok) {
+            stEl.className = 'gemini-status-line ok';
+            stEl.textContent = '✓ OK! ' + res.model + ' (' + res.latencyMs + 'ms)';
+            iosHaptic(16);
+          } else {
+            stEl.className = 'gemini-status-line err';
+            stEl.textContent = '✕ ' + res.error;
+          }
+        }
+      });
+    }
+    if ($('saveGeminiModalBtn')) {
+      $('saveGeminiModalBtn').addEventListener('click', () => {
+        const key = $('aiModalKeyInput') ? $('aiModalKeyInput').value.trim() : '';
+        const model = $('aiModalModelSelect') ? $('aiModalModelSelect').value : 'gemini-2.5-flash';
+        const persona = $('aiModalPersonaSelect') ? $('aiModalPersonaSelect').value : 'balanced';
+        Store.updateProfile({ geminiApiKey: key, geminiModel: model, aiPersona: persona });
+        if ($('geminiKeyInput')) $('geminiKeyInput').value = key;
+        renderChat();
+        closeModal('geminiSetupModal');
+        iosHaptic(20);
+        showToast(key ? ('✨ Đã kích hoạt ' + ((AI.GEMINI_MODELS && AI.GEMINI_MODELS[model]) || model) + '!') : 'Đã lưu (đang dùng AI nội bộ).');
+      });
+    }
+    if ($('askGeminiProAppBtn')) {
+      $('askGeminiProAppBtn').addEventListener('click', () => {
+        launchGeminiProApp($('chatInput') ? $('chatInput').value : '');
+      });
+    }
+    if ($('launchGeminiProFromModalBtn')) {
+      $('launchGeminiProFromModalBtn').addEventListener('click', () => {
+        closeModal('geminiSetupModal');
+        launchGeminiProApp('');
+      });
+    }
+    if ($('chatPhotoBtn')) {
+      $('chatPhotoBtn').addEventListener('click', () => {
+        if ($('chatPhotoInput')) $('chatPhotoInput').click();
+      });
+    }
+    if ($('quickScanMealBtn')) {
+      $('quickScanMealBtn').addEventListener('click', () => {
+        if ($('chatInput') && !$('chatInput').value.trim()) {
+          $('chatInput').value = 'Phân tích ảnh món ăn này, ước tính Calo và Đạm giúp tôi!';
+        }
+        if ($('chatPhotoInput')) $('chatPhotoInput').click();
+      });
+    }
+    if ($('clearChatPhotoBtn')) {
+      $('clearChatPhotoBtn').addEventListener('click', clearPendingChatImage);
+    }
+    if ($('chatPhotoInput')) {
+      $('chatPhotoInput').addEventListener('change', async (e) => {
+        const file = e.target && e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          const scaled = await resizeImageFileForGemini(file);
+          pendingChatImage = scaled;
+          if ($('chatPhotoThumb')) $('chatPhotoThumb').src = scaled.thumbDataUrl;
+          if ($('chatPhotoLabel')) $('chatPhotoLabel').textContent = (file.name || 'Ảnh đính kèm') + ' • Sẵn sàng gửi';
+          if ($('chatPhotoPreviewBar')) $('chatPhotoPreviewBar').classList.remove('hidden');
+          iosHaptic(12);
+        } catch (err) {
+          showToast('Không thể đọc ảnh: ' + (err && err.message ? err.message : 'lỗi'));
+        }
+      });
+    }
 
     // Watch tab
     $('modeParallelBtn').addEventListener('click', () => {

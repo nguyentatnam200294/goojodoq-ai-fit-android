@@ -994,7 +994,9 @@
     watchMac: 'AF:57:10:EA:15:F3',
     reminderTime: '18:00',
     reminderEnabled: false,
-    geminiApiKey: ''
+    geminiApiKey: '',
+    geminiModel: 'gemini-2.5-flash',
+    aiPersona: 'balanced'
   };
 
   const GOAL_META = {

@@ -837,7 +837,22 @@
 
   function getAppVersionName() {
     if (hasNative()) return global.AndroidWatch.getAppVersionName();
-    return '4.3.0';
+    return '4.4.0';
+  }
+
+  function openExternalUrl(url) {
+    const clean = String(url || '').trim();
+    if (!clean.startsWith('https://')) return false;
+    if (hasNative() && typeof global.AndroidWatch.openExternalUrl === 'function') {
+      global.AndroidWatch.openExternalUrl(clean);
+      return true;
+    }
+    try {
+      global.open(clean, '_blank', 'noopener');
+      return true;
+    } catch (e) {
+      return false;
+    }
   }
 
   function checkApkUpdate() {
@@ -955,6 +970,7 @@
     onCameraShutter: onCameraShutter,
     onCameraClosed: onCameraClosed,
     openGoogleMapsNav: openGoogleMapsNav,
+    openExternalUrl: openExternalUrl,
     sendTestMapsDirection: sendTestMapsDirection,
     sendTestMapsTurn: sendTestMapsTurn,
     requestNotificationPermission: requestNotificationPermission,

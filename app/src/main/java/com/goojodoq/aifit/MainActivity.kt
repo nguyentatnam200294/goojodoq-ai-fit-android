@@ -24,6 +24,7 @@ import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -49,8 +50,23 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
     private var fellBackToLocal = false
     private var didAutoCheckUpdate = false
     private var pendingShortcutAction: String? = null
+    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     @Volatile
     private var workoutKeyControlEnabled = false
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val cb = fileChooserCallback
+        fileChooserCallback = null
+        if (cb == null) return@registerForActivityResult
+        val uris: Array<Uri>? = if (result.resultCode == Activity.RESULT_OK) {
+            WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+        } else {
+            null
+        }
+        cb.onReceiveValue(uris)
+    }
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -129,6 +145,28 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
                         } else {
                             request.deny()
                         }
+                    }
+                }
+
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    fileChooserCallback?.onReceiveValue(null)
+                    fileChooserCallback = filePathCallback
+                    return try {
+                        val intent = fileChooserParams?.createIntent()
+                            ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "image/*"
+                            }
+                        fileChooserLauncher.launch(intent)
+                        true
+                    } catch (_: Exception) {
+                        fileChooserCallback?.onReceiveValue(null)
+                        fileChooserCallback = null
+                        false
                     }
                 }
             }
@@ -940,6 +978,23 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         @JavascriptInterface
         fun sendTestMapsDirection() {
             sendTestMapsTurn("right")
+        }
+
+        @JavascriptInterface
+        fun openExternalUrl(url: String) {
+            val trimmed = url.trim()
+            if (!trimmed.startsWith("https://")) return
+            runOnUiThread {
+                try {
+                    startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(trimmed)).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                    )
+                } catch (_: Exception) {
+                    // ignore if no browser handles url
+                }
+            }
         }
     }
 }

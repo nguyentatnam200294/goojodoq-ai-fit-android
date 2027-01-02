@@ -1,6 +1,6 @@
 {
-  "appVersion": "4.3.0",
-  "buildTime": "2027-01-02T10:35:00+07:00",
-  "title": "GOOJODOQ AI Fit v4.3 — Lập Giáo Trình Chuẩn Cá Nhân",
-  "notes": "Thêm bộ câu hỏi thông minh lập giáo trình 7 ngày theo cân nặng, chiều cao, mục tiêu kg, số lần chống đẩy tối đa & vùng đau hiện tại (đau chân/gối, tay/vai, lưng, cổ) + tự tính calo/đạm và đồng bộ lên GOOJODOQ FB058."
+  "appVersion": "4.4.0",
+  "buildTime": "2027-01-02T10:50:00+07:00",
+  "title": "GOOJODOQ AI Fit v4.4 — Trợ Lý Gemini Pro & Quét Ảnh Món Ăn",
+  "notes": "Hỗ trợ chọn Gemini 2.5 Pro/Flash/Flash-Lite, nhớ hội thoại nhiều lượt, quét ảnh bữa ăn ước tính Calo/Đạm + lưu 1 chạm, 3 phong cách HLV, kiểm tra kết nối API trực tiếp & nút 1 chạm copy toàn bộ hồ sơ FB058 mở thẳng app Gemini Pro."
 }

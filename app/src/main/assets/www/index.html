@@ -601,10 +601,16 @@
           <div class="ai-avatar">✨</div>
           <div style="flex:1;">
             <h2>HLV AI GOOJODOQ</h2>
-            <p id="aiEngineModeLabel">AI nội bộ thông minh • Tự động đẩy FB058</p>
+            <p id="aiEngineModeLabel">AI nội bộ • Bấm ⚙ Gemini để gắn key / mở Gemini Pro</p>
           </div>
+          <button id="openGeminiSetupBtn" class="btn btn-ai btn-xs" type="button" title="Kết nối Gemini API / Gemini Pro">⚙ Gemini</button>
           <button id="aiSpeakToggleBtn" class="chip-icon-btn" type="button" title="Bật/tắt AI đọc to câu trả lời">🔇</button>
           <button id="clearChatBtn" class="chip-icon-btn" type="button" title="Xóa lịch sử trò chuyện AI">🗑</button>
+        </div>
+
+        <div class="ai-pro-bar">
+          <button id="askGeminiProAppBtn" class="btn btn-outline btn-xs" type="button" style="flex:1;">✨ Hỏi trên app Gemini Pro</button>
+          <button id="quickScanMealBtn" class="btn btn-ghost btn-xs" type="button">📷 Quét ảnh món ăn</button>
         </div>
 
         <div class="chip-scroll">
@@ -621,7 +627,15 @@
 
         <div id="chatMessages" class="chat-box"></div>
 
+        <div id="chatPhotoPreviewBar" class="chat-photo-preview hidden">
+          <img id="chatPhotoThumb" alt="Ảnh đính kèm" />
+          <span id="chatPhotoLabel">Ảnh đính kèm sẵn sàng gửi Gemini</span>
+          <button id="clearChatPhotoBtn" class="modal-close" type="button" aria-label="Bỏ ảnh">×</button>
+        </div>
+
         <form id="chatForm" class="chat-input-bar">
+          <input id="chatPhotoInput" type="file" accept="image/*" class="hidden" />
+          <button id="chatPhotoBtn" class="btn btn-outline btn-xs" type="button" title="Đính kèm ảnh bữa ăn / tập luyện cho Gemini">📷</button>
           <input id="chatInput" type="text" placeholder="Nhắn hoặc nói với HLV AI..." autocomplete="off" />
           <button id="voiceChatBtn" class="btn btn-outline btn-xs" type="button" title="Nói tiếng Việt với AI">🎤</button>
           <button id="chatSendBtn" class="btn btn-ai btn-send" type="submit">Gửi</button>
@@ -1272,7 +1286,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <button class="version-badge version-btn" id="appVersionLabel" type="button" title="Xem tính năng bản v4.3.0 Smart Plan">v4.3.0 Smart Plan ℹ</button>
+            <button class="version-badge version-btn" id="appVersionLabel" type="button" title="Xem tính năng bản v4.4.0 Gemini Pro">v4.4.0 Gemini Pro ℹ</button>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>
@@ -1667,15 +1681,71 @@
     </div>
   </div>
 
+  <!-- Modal: Gemini Pro & API Key Setup (v4.4.0) -->
+  <div id="geminiSetupModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-tall">
+      <div class="modal-head">
+        <h3>✨ Kết nối Trợ Lý Gemini</h3>
+        <button class="modal-close" type="button" data-close-modal="geminiSetupModal">×</button>
+      </div>
+      <div class="curr-modal-body">
+        <div class="gemini-info-box">
+          Google tách riêng gói <strong>Gemini Pro (web/app)</strong> và <strong>Gemini API</strong>. Bạn có thể dùng <strong>1 trong 2 cách chính chủ</strong> ngay bên dưới:
+        </div>
+
+        <div class="curr-section-label">Cách 1 • Gắn trực tiếp API Key (Khuyên dùng)</div>
+        <div class="setting-sub" style="margin-bottom:6px;">Dùng chính tài khoản Google của bạn để lấy Key miễn phí tại Google AI Studio — chat trực tiếp, nhớ hội thoại, quét ảnh món ăn &amp; tự sửa giáo án đẩy FB058.</div>
+        <button id="openAiStudioBtn" class="btn btn-outline btn-sm" type="button" style="width:100%; margin-bottom:8px;">🔑 Lấy API Key miễn phí tại Google AI Studio</button>
+
+        <label class="mini-select-wrap" style="margin-bottom:8px;">
+          <span>Gemini API Key (AIza...)</span>
+          <input id="aiModalKeyInput" type="password" placeholder="Dán AIza... vào đây" autocomplete="off" />
+        </label>
+
+        <div class="curr-grid-2">
+          <label class="mini-select-wrap">
+            <span>Model Gemini</span>
+            <select id="aiModalModelSelect">
+              <option value="gemini-2.5-flash">Gemini 2.5 Flash (Nhanh)</option>
+              <option value="gemini-2.5-pro">Gemini 2.5 Pro (Sâu nhất)</option>
+              <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite</option>
+            </select>
+          </label>
+          <label class="mini-select-wrap">
+            <span>Phong cách HLV</span>
+            <select id="aiModalPersonaSelect">
+              <option value="balanced">Chuyên gia thực tế</option>
+              <option value="strict">Kỷ luật cao</option>
+              <option value="gentle">Nhẹ nhàng động viên</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="api-key-row" style="align-items:center; margin-top:8px;">
+          <button id="testGeminiKeyBtn" class="btn btn-ghost btn-xs" type="button">🔌 Kiểm tra kết nối</button>
+          <span id="geminiTestStatus" class="gemini-status-line">Chưa kiểm tra</span>
+        </div>
+
+        <div class="curr-section-label" style="margin-top:14px;">Cách 2 • Dùng trực tiếp gói Gemini Pro</div>
+        <div class="setting-sub" style="margin-bottom:6px;">Không cần API Key: app tự gom toàn bộ hồ sơ, nhịp tim/SpO₂/bước chân/giấc ngủ từ FB058 &amp; giáo án 7 ngày → copy sẵn rồi mở thẳng app/web Gemini Pro.</div>
+        <button id="launchGeminiProFromModalBtn" class="btn btn-ai btn-sm" type="button" style="width:100%;">✨ Copy toàn bộ hồ sơ &amp; Mở Gemini Pro</button>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" type="button" data-close-modal="geminiSetupModal">Đóng</button>
+        <button id="saveGeminiModalBtn" class="btn btn-primary" type="button">💾 Lưu &amp; Kích hoạt</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: What's New & Device Info (v4.0.0 Ultra) -->
   <div id="whatsNewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card modal-compact">
       <div class="modal-head">
-        <h3>✨ GOOJODOQ AI Fit v4.3.0 Smart Plan</h3>
+        <h3>✨ GOOJODOQ AI Fit v4.4.0 Gemini Pro</h3>
         <button class="modal-close" type="button" data-close-modal="whatsNewModal">×</button>
       </div>
       <div class="whatsnew-list">
-        <div>• <strong>Lập Giáo Trình Chuẩn Cá Nhân (v4.3.0):</strong> Nhập cân nặng, chiều cao, mục tiêu kg, số lần chống đẩy &amp; vùng đau (chân/gối, tay/vai, lưng, cổ) để tự động xếp lịch 7 ngày an toàn &amp; tính calo/đạm</div>
+        <div>• <strong>Trợ Lý Gemini Pro &amp; Vision (v4.4.0):</strong> Chọn model Gemini 2.5 Pro/Flash/Flash-Lite, nhớ hội thoại nhiều lượt, quét ảnh bữa ăn tự tính Calo/Đạm + lưu 1 chạm, 3 phong cách HLV, và nút 1 chạm copy toàn bộ hồ sơ FB058 mở thẳng app Gemini Pro</div>
         <div>• <strong>Giao diện mượt chuẩn iPhone (v4.2.0):</strong> Kính mờ Liquid Glass, thanh tab &amp; sub-tab trượt lò xo, vuốt trái/phải đổi tab, thông báo Dynamic Island, Bottom Sheet trượt êm, công tắc iOS &amp; rung Taptic nhẹ</div>
         <div>• <strong>Sửa triệt để lỗi mất chữ &amp; che icon (v4.1.1):</strong> Hiển thị trọn vẹn tin nhắn Trợ Lý AI, bỏ thanh nhập nổi che chữ và cố định thanh tab trên cùng không bị cắt icon</div>
         <div>• <strong>Phím âm lượng khi tập:</strong> Tăng = Đếm lần / Bỏ qua nghỉ • Giảm = Tạm dừng</div>

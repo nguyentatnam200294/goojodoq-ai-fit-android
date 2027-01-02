@@ -581,10 +581,117 @@
     };
   }
 
-  async function callGeminiCoach(prompt, state, healthCtx) {
+  const GEMINI_MODELS = {
+    'gemini-2.5-flash': 'Gemini 2.5 Flash',
+    'gemini-2.5-pro': 'Gemini 2.5 Pro',
+    'gemini-2.5-flash-lite': 'Gemini 2.5 Flash-Lite'
+  };
+
+  const AI_PERSONAS = {
+    balanced: 'Phong cách chuyên gia thực tế: ngắn gọn, rõ ràng, sát thực tế tập tại nhà.',
+    strict: 'Phong cách HLV kỷ luật cao: thẳng thắn, thúc đẩy mạnh mẽ, không viện cớ.',
+    gentle: 'Phong cách nhẹ nhàng động viên: ân cần, phù hợp người mới hoặc đang phục hồi.'
+  };
+
+  function stripJsonFences(text) {
+    return String(text || '')
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+  }
+
+  function buildGeminiProPrompt(userQuestion, state, healthCtx) {
+    const p = (state && state.profile) || {};
+    const hc = healthCtx || {};
+    const w = Number(hc.weight || p.weightKg || 70);
+    const h = Number(p.heightCm || 170);
+    const tw = Number(p.targetWeightKg || 65);
+    const hm = h / 100;
+    const bmi = hm > 0 ? (w / (hm * hm)).toFixed(1) : '--';
+    const injList = Array.isArray(p.injuries) && p.injuries.length ? p.injuries.join(', ') : 'Không đau (bình thường)';
+    const todayDay = state && state.weekPlan ? (state.weekPlan[state.selectedDayIndex] || state.weekPlan[0]) : null;
+    const weekLines = (state && Array.isArray(state.weekPlan))
+      ? state.weekPlan.map((d) => '- ' + d.shortLabel + ': ' + d.title + ' (' + (d.exercises || []).length + ' bài)').join('\n')
+      : '';
+    const todayEx = todayDay && Array.isArray(todayDay.exercises)
+      ? todayDay.exercises.map((x) => '  • ' + x.name + ' (' + x.sets + 'x' + x.target + (x.type === 'time' ? 's' : '') + ')').join('\n')
+      : '';
+    const q = (userQuestion || '').trim() || 'Hãy phân tích toàn diện thể trạng, dữ liệu đồng hồ FB058, dinh dưỡng và tối ưu lịch tập + thực đơn hôm nay giúp tôi giảm mỡ giữ cơ an toàn.';
+
+    return [
+      'Hãy đóng vai HLV thể hình & dinh dưỡng cá nhân tại nhà cho tôi (tôi đang dùng đồng hồ GOOJODOQ FB058).',
+      '',
+      '📋 HỒ SƠ CÁ NHÂN:',
+      '- Cân nặng: ' + w + ' kg | Chiều cao: ' + h + ' cm | BMI: ' + bmi + ' | Mục tiêu: ' + tw + ' kg',
+      '- Mục tiêu tập: ' + (p.goal || 'recomp') + ' | Cấp độ: ' + (p.level || 2) + ' | Chống đẩy tối đa: ' + (p.pushupMax || 12) + ' cái/hiệp',
+      '- Tình trạng / vùng đau: ' + injList + ' | Dụng cụ: ' + (p.equipment || 'none') + ' | Thời lượng: ' + (p.durationMin || 25) + ' phút/buổi',
+      '',
+      '⌚ DỮ LIỆU ĐỒNG HỒ FB058 & DINH DƯỠNG HÔM NAY:',
+      '- Nhịp tim: ' + (hc.heartRate || '--') + ' BPM | SpO₂: ' + (hc.spo2 || '--') + '% | Bước chân: ' + (hc.steps || 0),
+      '- Giấc ngủ: ' + (hc.sleepTotalMin ? (Math.round(hc.sleepTotalMin / 60 * 10) / 10 + ' giờ') : '--') + ' | Điểm sẵn sàng: ' + (hc.readinessScore || '--') + '/100',
+      '- Calo đã ăn: ' + (hc.kcalEaten || 0) + '/' + (hc.kcalTarget || 0) + ' kcal | Đạm: ' + (hc.proteinEaten || 0) + '/' + (hc.proteinTarget || 0) + 'g | Nước: ' + (hc.waterMl || 0) + '/' + (hc.waterTargetMl || 0) + ' ml',
+      '',
+      '📅 GIÁO ÁN HÔM NAY (' + (todayDay ? (todayDay.shortLabel + ' - ' + todayDay.title) : '') + '):',
+      todayEx,
+      '',
+      '🗓 LỊCH TUẦN:',
+      weekLines,
+      '',
+      '❓ CÂU HỎI CỦA TÔI:',
+      q
+    ].join('\n');
+  }
+
+  async function testGeminiConnection(apiKey, modelId) {
+    const key = String(apiKey || '').trim();
+    if (!key) return { ok: false, status: 0, error: 'Vui lòng dán API Key (AIza...) trước khi kiểm tra.' };
+    const model = GEMINI_MODELS[modelId] ? modelId : 'gemini-2.5-flash';
+    const t0 = Date.now();
+    try {
+      const resp = await fetch(
+        'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: 'Trả lời đúng 1 chữ: OK' }] }],
+            generationConfig: { maxOutputTokens: 16 }
+          })
+        }
+      );
+      const latencyMs = Date.now() - t0;
+      if (!resp.ok) {
+        let msg = 'HTTP ' + resp.status;
+        if (resp.status === 400 || resp.status === 401 || resp.status === 403) {
+          msg = 'API Key không hợp lệ hoặc chưa bật quyền Gemini API (HTTP ' + resp.status + ').';
+        } else if (resp.status === 429) {
+          msg = 'Model đang chạm giới hạn tạm thời (HTTP 429). Hãy thử lại sau hoặc chọn Gemini 2.5 Flash.';
+        } else if (resp.status === 404) {
+          msg = 'Không tìm thấy model ' + model + ' trên key này (HTTP 404). Hãy chọn Gemini 2.5 Flash.';
+        }
+        return { ok: false, status: resp.status, error: msg };
+      }
+      return { ok: true, latencyMs: latencyMs, model: GEMINI_MODELS[model] || model };
+    } catch (err) {
+      return { ok: false, status: 0, error: 'Lỗi mạng: ' + (err && err.message ? err.message : 'không thể kết nối') };
+    }
+  }
+
+  async function callGeminiCoach(prompt, state, healthCtx, imageAttachment) {
     const store = global.WorkoutStore;
     const apiKey = (state.profile.geminiApiKey || '').trim();
+    const hasImage = Boolean(imageAttachment && imageAttachment.base64);
     if (!apiKey) {
+      if (hasImage) {
+        return {
+          reply: '📷 Để **quét ảnh món ăn / ước tính Calo & Đạm** trực tiếp bằng Gemini Vision, bạn bấm nút **⚙ Gemini** ở góc trên và dán API Key miễn phí từ Google AI Studio nhé (mất ~30 giây, dùng chính tài khoản Google Pro của bạn)!',
+          upgrade: null,
+          detectedMeal: null,
+          usedRemote: false,
+          modelUsed: null
+        };
+      }
       return handleChatLocal(prompt, state, healthCtx);
     }
 
@@ -610,11 +717,15 @@
       }))
     }));
 
+    const personaText = AI_PERSONAS[state.profile.aiPersona] || AI_PERSONAS.balanced;
     const sysPrompt =
       'Bạn là HLV AI cá nhân cho đồng hồ GOOJODOQ FB058 (màn hình 240x296). ' +
+      personaText + ' ' +
       'Mục tiêu người dùng: Giảm mỡ, tăng cơ tại nhà. ' +
       'Trả về DUY NHẤT JSON hợp lệ (không markdown) theo schema: ' +
-      '{"reply":"Chuỗi tiếng Việt ngắn gọn thân thiện","shouldUpdate":true,"newLevel":3,"changes":["Thay đổi 1","Thay đổi 2"],"updatedDays":[{"dayIndex":0,"title":"...","exercises":[{"exerciseId":"id trong danh sách","sets":3,"target":12,"restSec":45}]}]}. ' +
+      '{"reply":"Chuỗi tiếng Việt ngắn gọn thân thiện","shouldUpdate":false,"newLevel":3,"changes":[],"updatedDays":[{"dayIndex":0,"title":"...","exercises":[{"exerciseId":"id trong danh sách","sets":3,"target":12,"restSec":45}]}],"detectedMeal":null}. ' +
+      'Nếu người dùng gửi ảnh bữa ăn hoặc hỏi ước tính calo 1 món ăn cụ thể, đặt "detectedMeal":{"name":"Tên món ngắn gọn","kcal":450,"protein":35} (còn lại để null). ' +
+      'Chỉ đặt "shouldUpdate":true và điền "updatedDays" khi người dùng thực sự muốn sửa lịch tập. ' +
       'Chỉ dùng exerciseId có trong danh sách sau: ' + JSON.stringify(allowedList) + '. ' +
       'Giáo án hiện tại: ' + JSON.stringify(currentCompact) + '. ' +
       'Hồ sơ: ' + JSON.stringify({
@@ -631,21 +742,63 @@
         kneeSafe: state.profile.kneeSafe
       }) + (healthCtx ? ('. Dữ liệu sức khỏe thực tế từ đồng hồ FB058: ' + JSON.stringify(healthCtx)) : '');
 
-    try {
-      const resp = await fetch(
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(apiKey),
+    // Build multi-turn memory (last 8 messages excluding the just-appended current user prompt)
+    const contents = [];
+    const historySrc = Array.isArray(state.chatMessages) ? state.chatMessages.slice() : [];
+    if (historySrc.length && historySrc[historySrc.length - 1].role === 'user') {
+      const lastTxt = String(historySrc[historySrc.length - 1].text || '').trim();
+      if (lastTxt === String(prompt || '').trim() || (hasImage && historySrc[historySrc.length - 1].imageThumb)) {
+        historySrc.pop();
+      }
+    }
+    historySrc.slice(-8).forEach((m) => {
+      const t = String(m.text || '').trim().slice(0, 600);
+      if (!t) return;
+      contents.push({
+        role: m.role === 'user' ? 'user' : 'model',
+        parts: [{ text: t }]
+      });
+    });
+
+    const userParts = [{ text: (prompt || '').trim() || 'Hãy phân tích ảnh này giúp tôi (nếu là món ăn hãy ước tính calo & đạm).' }];
+    if (hasImage) {
+      userParts.push({
+        inline_data: {
+          mime_type: imageAttachment.mimeType || 'image/jpeg',
+          data: imageAttachment.base64
+        }
+      });
+    }
+    contents.push({ role: 'user', parts: userParts });
+
+    const requestedModel = GEMINI_MODELS[state.profile.geminiModel] ? state.profile.geminiModel : 'gemini-2.5-flash';
+    const requestBody = JSON.stringify({
+      system_instruction: { parts: [{ text: sysPrompt }] },
+      contents: contents,
+      generationConfig: {
+        temperature: 0.45,
+        responseMimeType: 'application/json'
+      }
+    });
+
+    const doFetch = async (modelId) => {
+      return fetch(
+        'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelId) + ':generateContent?key=' + encodeURIComponent(apiKey),
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: sysPrompt + '\n\nYêu cầu người dùng: ' + prompt }] }],
-            generationConfig: {
-              temperature: 0.4,
-              responseMimeType: 'application/json'
-            }
-          })
+          body: requestBody
         }
       );
+    };
+
+    try {
+      let activeModel = requestedModel;
+      let resp = await doFetch(activeModel);
+      if (!resp.ok && activeModel !== 'gemini-2.5-flash' && (resp.status === 429 || resp.status === 404 || resp.status === 503)) {
+        activeModel = 'gemini-2.5-flash';
+        resp = await doFetch(activeModel);
+      }
 
       if (!resp.ok) {
         throw new Error('HTTP ' + resp.status);
@@ -656,12 +809,23 @@
         data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text;
       if (!rawText) throw new Error('Empty AI response');
 
-      const parsed = JSON.parse(rawText);
+      const parsed = JSON.parse(stripJsonFences(rawText));
+      const detectedMeal = (parsed.detectedMeal && parsed.detectedMeal.name && Number(parsed.detectedMeal.kcal) > 0)
+        ? {
+            name: String(parsed.detectedMeal.name).slice(0, 60),
+            kcal: Math.round(clamp(Number(parsed.detectedMeal.kcal), 10, 4000)),
+            protein: Math.round(clamp(Number(parsed.detectedMeal.protein) || 0, 0, 300))
+          }
+        : null;
+      const modelLabel = GEMINI_MODELS[activeModel] || activeModel;
+
       if (!parsed.shouldUpdate || !Array.isArray(parsed.updatedDays) || !parsed.updatedDays.length) {
         return {
           reply: parsed.reply || 'Mình đã nhận câu hỏi của bạn.',
           upgrade: null,
-          usedRemote: true
+          detectedMeal: detectedMeal,
+          usedRemote: true,
+          modelUsed: modelLabel
         };
       }
 
@@ -688,33 +852,41 @@
       const todayDay = newPlan[state.selectedDayIndex] || newPlan[0];
       const changes = Array.isArray(parsed.changes) && parsed.changes.length
         ? parsed.changes.slice(0, 8)
-        : ['Cập nhật giáo án theo yêu cầu trực tiếp từ Gemini AI'];
+        : ['Cập nhật giáo án theo yêu cầu trực tiếp từ ' + modelLabel];
 
       return {
-        reply: parsed.reply || 'Gemini AI đã cập nhật giáo án riêng cho bạn!',
+        reply: parsed.reply || (modelLabel + ' đã cập nhật giáo án riêng cho bạn!'),
         upgrade: {
           newPlan: newPlan,
           newLevel: newLevel,
           newVersion: nextVersion,
-          summary: parsed.reply || ('Gemini AI nâng cấp lên AI v' + nextVersion),
+          summary: parsed.reply || (modelLabel + ' nâng cấp lên AI v' + nextVersion),
           changes: changes,
           watchDigest: buildWatchDigest(nextVersion, newLevel, todayDay.title, todayDay.exercises[0], todayDay.exercises.length),
           nextProfilePatch: { level: newLevel }
         },
-        usedRemote: true
+        detectedMeal: detectedMeal,
+        usedRemote: true,
+        modelUsed: modelLabel
       };
     } catch (err) {
       const local = handleChatLocal(prompt, state, healthCtx);
-      local.reply = '*(Không gọi được Gemini API: ' + err.message + ' — đã dùng bộ AI tích hợp sẵn)*\n\n' + local.reply;
+      local.reply = local.reply + '\n\n_(Không gọi được Gemini API: ' + err.message + ' — tạm dùng AI nội bộ)_';
       local.usedRemote = false;
+      local.detectedMeal = null;
+      local.modelUsed = null;
       return local;
     }
   }
 
   global.AIEngine = {
+    GEMINI_MODELS: GEMINI_MODELS,
+    AI_PERSONAS: AI_PERSONAS,
     upgradePlanLocal: upgradePlanLocal,
     handleChatLocal: handleChatLocal,
     callGeminiCoach: callGeminiCoach,
+    testGeminiConnection: testGeminiConnection,
+    buildGeminiProPrompt: buildGeminiProPrompt,
     buildWatchDigest: buildWatchDigest,
     formatDayWatchBody: formatDayWatchBody
   };

@@ -3784,3 +3784,95 @@ button, a, label, summary, input, select {
 .curr-preview-box strong {
   color: var(--teal-bright);
 }
+
+/* ==================== v4.4.0 — GEMINI PRO COACH & VISION UI ==================== */
+.ai-pro-bar {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+.chat-photo-preview {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  margin-top: 8px;
+  border-radius: 14px;
+  background: rgba(20, 184, 166, 0.12);
+  border: 0.5px solid rgba(45, 212, 191, 0.35);
+  font-size: 0.74rem;
+  color: var(--text);
+}
+
+.chat-photo-preview img {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.chat-photo-preview span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-user-thumb {
+  display: block;
+  max-width: 180px;
+  max-height: 180px;
+  border-radius: 12px;
+  margin-bottom: 6px;
+  object-fit: cover;
+}
+
+.chat-model-badge {
+  margin-top: 6px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--teal-bright);
+  opacity: 0.82;
+}
+
+.chat-meal-card {
+  margin-top: 8px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(163, 230, 53, 0.1);
+  border: 0.5px solid rgba(163, 230, 53, 0.32);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.75rem;
+}
+
+.gemini-info-box {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(56, 189, 248, 0.1);
+  border: 0.5px solid rgba(56, 189, 248, 0.3);
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: #e0f2fe;
+}
+
+.gemini-status-line {
+  flex: 1;
+  font-size: 0.72rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.gemini-status-line.ok {
+  color: #4ade80;
+  font-weight: 700;
+}
+
+.gemini-status-line.err {
+  color: #fca5a5;
+  font-weight: 700;
+}
