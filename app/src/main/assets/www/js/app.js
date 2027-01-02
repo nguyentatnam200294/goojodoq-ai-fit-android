@@ -17,6 +17,10 @@
   let lastAutoSyncLabel = '';
   let wasBleConnected = false;
   let lastFgWatchSyncAt = 0;
+  let player3dCtrl = null;
+  let modal3dCtrl = null;
+  let modal3dSlow = false;
+  let currentModal3dTip = '';
   let lastReminderKey = '';
   let simulatedHr = null;
   let currentMainTab = 'tab-plan';
@@ -224,6 +228,9 @@
     if (id === 'warmupModal' && typeof stopWarmupRunner === 'function') {
       stopWarmupRunner();
     }
+    if (id === 'exercise3dModal' && modal3dCtrl) {
+      modal3dCtrl.stop();
+    }
     if (el.classList.contains('hidden')) return;
     el.classList.add('closing');
     setTimeout(() => {
@@ -300,10 +307,13 @@
     if (tabId === 'tab-workout') {
       syncPlayerToDayIfIdle();
       renderWorkoutTab();
-    } else if (tabId === 'tab-watch') {
-      renderWatchTab();
-    } else if (tabId === 'tab-ai') {
-      renderChat();
+    } else {
+      if (player3dCtrl) player3dCtrl.stop();
+      if (tabId === 'tab-watch') {
+        renderWatchTab();
+      } else if (tabId === 'tab-ai') {
+        renderChat();
+      }
     }
     if (tabId !== 'tab-ai') {
       window.scrollTo(0, 0);
@@ -460,7 +470,10 @@
         const targetText = Store.formatTarget(item);
         return (
           '<div class="ex-card">' +
-            '<div class="ex-icon">' + meta.icon + '</div>' +
+            '<button type="button" class="ex-3d-thumb" data-demo-id="' + escapeHtml(item.exerciseId || '') + '" data-demo-group="' + escapeHtml(item.group || 'upper') + '" data-demo-name="' + escapeHtml(item.name || '') + '" data-demo-tip="' + escapeHtml(item.tip || '') + '" title="Xem mô phỏng 3D">' +
+              '<canvas class="ex-3d-mini" width="112" height="112"></canvas>' +
+              '<span class="ex-3d-badge">3D</span>' +
+            '</button>' +
             '<div class="ex-body" data-edit-uid="' + escapeHtml(item.uid) + '">' +
               '<div class="ex-name">' + escapeHtml(item.name) + '</div>' +
               '<div class="ex-meta">' + item.sets + ' hiệp × ' + targetText + ' • Nghỉ ' + item.restSec + 's' + (item.weightKg > 0 ? (' <span class="ex-wt-tag">🏋 ' + item.weightKg + 'kg</span>') : '') + '</div>' +
@@ -475,6 +488,16 @@
         );
       }).join('');
 
+      listEl.querySelectorAll('.ex-3d-thumb').forEach((btn) => {
+        const cv = btn.querySelector('.ex-3d-mini');
+        if (window.Exercise3D && cv) {
+          window.Exercise3D.renderStaticPreview(cv, btn.dataset.demoId, btn.dataset.demoGroup);
+        }
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openExercise3dModal(btn.dataset.demoId, btn.dataset.demoGroup, btn.dataset.demoName, btn.dataset.demoTip);
+        });
+      });
       listEl.querySelectorAll('[data-edit-uid]').forEach((el) => {
         el.addEventListener('click', () => openEditExerciseModal(el.dataset.editUid));
       });
@@ -820,6 +843,54 @@
     }, 'image/png');
   }
 
+  // ==================== 3D EXERCISE DEMO HELPERS (v5.1.0) ====================
+  function openExercise3dModal(exId, group, name, tip) {
+    if (!window.Exercise3D) return;
+    const meta = window.Exercise3D.getExerciseMeta(exId, group);
+    currentModal3dTip = tip || '';
+    modal3dSlow = false;
+    if ($('ex3dModalTitle')) $('ex3dModalTitle').textContent = name || 'Mô phỏng 3D';
+    if ($('ex3dModalMuscles')) $('ex3dModalMuscles').textContent = 'Nhóm cơ: ' + meta.muscles;
+    if ($('ex3dModalTip')) $('ex3dModalTip').textContent = tip || 'Xoay 360° để quan sát tư thế chuẩn từ mọi góc nhìn.';
+    if ($('ex3dSpeedBtn')) $('ex3dSpeedBtn').textContent = '🐢 0.5× Chậm';
+    openModal('exercise3dModal');
+    requestAnimationFrame(() => {
+      const cv = $('modal3dCanvas');
+      if (!cv) return;
+      if (!modal3dCtrl) {
+        modal3dCtrl = window.Exercise3D.createPlayer(cv, { exId: exId, group: group });
+      }
+      modal3dCtrl.setSpeed(1.0);
+      modal3dCtrl.setPaused(false);
+      modal3dCtrl.setExercise(exId, group);
+      modal3dCtrl.start();
+    });
+  }
+
+  function syncPlayer3dStage(ex, isRest, isPaused) {
+    if (!window.Exercise3D || !ex) return;
+    const cv = $('player3dCanvas');
+    if (!cv) return;
+    const tabWorkout = $('tab-workout');
+    const active = tabWorkout && tabWorkout.classList.contains('active');
+    const exId = isRest ? 'box_breathing' : (ex.exerciseId || 'pushup_std');
+    const group = isRest ? 'recovery' : (ex.group || 'upper');
+    const meta = window.Exercise3D.getExerciseMeta(exId, group);
+    if ($('player3dMuscleTag')) {
+      $('player3dMuscleTag').textContent = (isRest ? 'Nghỉ • ' : '3D • ') + meta.muscles;
+    }
+    if (!active) {
+      if (player3dCtrl) player3dCtrl.stop();
+      return;
+    }
+    if (!player3dCtrl) {
+      player3dCtrl = window.Exercise3D.createPlayer(cv, { exId: exId, group: group });
+    }
+    player3dCtrl.setExercise(exId, group);
+    player3dCtrl.setPaused(Boolean(isPaused));
+    player3dCtrl.start();
+  }
+
   // ==================== APPLY UPGRADE & AUTO PUSH ====================
   async function applyPlanUpgrade(upgrade, sourceLabel) {
     const st = Store.getState();
@@ -1056,6 +1127,7 @@
     const card = $('playerCard');
     const isRest = player.phase === 'rest';
     card.classList.toggle('rest-mode', isRest);
+    syncPlayer3dStage(ex, isRest, player.paused);
 
     const nextEx = day.exercises[player.exIndex + 1];
     if (isRest) {
@@ -5562,6 +5634,20 @@
       });
     }
 
+    if ($('ex3dSpeedBtn')) {
+      $('ex3dSpeedBtn').addEventListener('click', () => {
+        modal3dSlow = !modal3dSlow;
+        if (modal3dCtrl) modal3dCtrl.setSpeed(modal3dSlow ? 0.5 : 1.0);
+        $('ex3dSpeedBtn').textContent = modal3dSlow ? '⚡ 1× Chuẩn' : '🐢 0.5× Chậm';
+        iosHaptic(10);
+      });
+    }
+    if ($('ex3dSpeakBtn')) {
+      $('ex3dSpeakBtn').addEventListener('click', () => {
+        if (currentModal3dTip) speakVi(currentModal3dTip);
+        iosHaptic(10);
+      });
+    }
     // Live WatchSync subscriptions
     Watch.onStatus(() => {
       const ws = Watch.getStatus();
@@ -5645,7 +5731,7 @@
         const t = e.target;
         swBlocked = Boolean(
           document.querySelector('.modal-backdrop:not(.hidden)') ||
-          (t && t.closest('input, select, textarea, svg, .chip-scroll, .watch-filter-bar, .day-strip, .modal-backdrop'))
+          (t && t.closest('input, select, textarea, svg, .chip-scroll, .watch-filter-bar, .day-strip, .modal-backdrop, .player-3d-stage, .modal-3d-stage'))
         );
         swX = e.touches[0].clientX;
         swY = e.touches[0].clientY;

@@ -1,6 +1,6 @@
 {
-  "appVersion": "5.0.2",
-  "buildTime": "2027-01-02T17:08:00+07:00",
-  "title": "GOOJODOQ AI Fit v5.0.2 — Sửa triệt để ô nhập liệu & Cache CSS",
-  "notes": "Gắn cache-busting ?v=5.0.2 cho CSS/JS, tắt lớp transform/blur gây lỗi không hiện chữ trên Android WebView/MIUI, thêm meta color-scheme dark và làm rõ hộp nhập số nền #2c2c2e chữ trắng sắc nét."
+  "appVersion": "5.1.0",
+  "buildTime": "2027-01-02T17:20:00+07:00",
+  "title": "GOOJODOQ AI Fit v5.1 — Hình ảnh & Mô phỏng 3D 51 bài tập",
+  "notes": "Thêm bộ máy mô phỏng 3D offline 60fps cho toàn bộ 51 bài tập: ảnh 3D trên danh sách Giáo Án, chạm xem phòng tập 3D xoay 360° + tua chậm 0.5× + đọc hướng dẫn, và nhân vật 3D chuyển động trực tiếp trên màn hình Tập Ngay."
 }

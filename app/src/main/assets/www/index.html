@@ -12,7 +12,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=5.0.2" />
+  <link rel="stylesheet" href="./styles.css?v=5.1.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -519,6 +519,14 @@
           <div class="player-phase-badge" id="playerPhaseBadge">BÀI TẬP</div>
           <h3 class="player-ex-name" id="playerExName">Hít đất cơ bản</h3>
           <div class="player-set-badge" id="playerSetBadge">Hiệp 1 / 3</div>
+
+          <div id="player3dStage" class="player-3d-stage">
+            <canvas id="player3dCanvas" class="player-3d-canvas"></canvas>
+            <div class="player-3d-overlay">
+              <span id="player3dMuscleTag" class="player-3d-tag">3D • Ngực &amp; Vai</span>
+              <span class="player-3d-hint">↻ Vuốt xoay 360°</span>
+            </div>
+          </div>
 
           <div class="timer-ring-wrap" id="timerRingWrap" title="Chạm để đếm lùi từng lần tập">
             <svg class="timer-ring" viewBox="0 0 180 180">
@@ -1296,7 +1304,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <button class="version-badge version-btn" id="appVersionLabel" type="button" title="Xem tính năng bản v5.0.2 Apple Design">v5.0.2 Apple UI ℹ</button>
+            <button class="version-badge version-btn" id="appVersionLabel" type="button" title="Xem tính năng bản v5.1.0 3D Fit">v5.1.0 3D Fit ℹ</button>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>
@@ -1778,14 +1786,41 @@
     </div>
   </div>
 
+  <!-- Modal: 3D Exercise Demonstration (v5.1.0) -->
+  <div id="exercise3dModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="ex3dModalTitle">Mô phỏng 3D</h3>
+          <div id="ex3dModalMuscles" class="setting-sub">Nhóm cơ mục tiêu</div>
+        </div>
+        <button class="modal-close" type="button" data-close-modal="exercise3dModal">×</button>
+      </div>
+      <div class="modal-3d-stage">
+        <canvas id="modal3dCanvas" class="modal-3d-canvas"></canvas>
+        <div class="player-3d-overlay">
+          <span class="player-3d-tag">3D Thực tế</span>
+          <span class="player-3d-hint">↻ Vuốt xoay 360°</span>
+        </div>
+      </div>
+      <p id="ex3dModalTip" class="muted-note" style="margin-top:10px; line-height:1.5;"></p>
+      <div class="modal-foot">
+        <button id="ex3dSpeedBtn" class="btn btn-outline btn-sm" type="button">🐢 0.5× Chậm</button>
+        <button id="ex3dSpeakBtn" class="btn btn-ghost btn-sm" type="button">🔊 Nghe hướng dẫn</button>
+        <button class="btn btn-primary btn-sm" type="button" data-close-modal="exercise3dModal">Xong</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: What's New & Device Info (v4.0.0 Ultra) -->
   <div id="whatsNewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card modal-compact">
       <div class="modal-head">
-        <h3>✨ GOOJODOQ AI Fit v5.0 Apple Design</h3>
+        <h3>✨ GOOJODOQ AI Fit v5.1.0 3D Fit</h3>
         <button class="modal-close" type="button" data-close-modal="whatsNewModal">×</button>
       </div>
       <div class="whatsnew-list">
+        <div>• <strong>Hình ảnh &amp; Mô phỏng 3D toàn bộ 51 bài tập (v5.1.0):</strong> Ảnh 3D sắc nét ngay trên danh sách bài tập, chạm để mở phòng tập 3D xoay 360° + tua chậm 0.5×, và hình 3D chuyển động trực tiếp khi đang tập</div>
         <div>• <strong>Thiết kế chuẩn Apple Health &amp; Fitness+ (v5.0):</strong> Nền đen OLED #000000 sang trọng, thanh tab dưới cố định kiểu iPhone, thẻ tóm tắt gộp gọn 1 khối, ô cảm biến Bento 2×2 &amp; chat iMessage xanh chuẩn iOS</div>
         <div>• <strong>Tự động hóa 24/7 &amp; Giao diện siêu gọn (v4.5.0):</strong> Cắt giảm ~60% nút thừa, tự đồng bộ ngầm giấc ngủ/stress/thể thao/lịch sử tim khi kết nối &amp; mỗi 20 phút, tự đẩy FB058 khi sửa bài, thêm bữa ăn hoặc đổi hồ sơ</div>
         <div>• <strong>Trợ Lý Gemini Pro &amp; Vision (v4.4.0):</strong> Chọn model Gemini 2.5 Pro/Flash/Flash-Lite, nhớ hội thoại nhiều lượt, quét ảnh bữa ăn tự tính Calo/Đạm + lưu 1 chạm, 3 phong cách HLV, và nút 1 chạm copy toàn bộ hồ sơ FB058 mở thẳng app Gemini Pro</div>
@@ -1802,9 +1837,10 @@
   </div>
 
   <!-- Classic ordered scripts (works on BOTH file:// and http://localhost/https://) -->
-  <script src="./js/workouts.js?v=5.0.2" defer></script>
-  <script src="./js/ai-engine.js?v=5.0.2" defer></script>
-  <script src="./js/watch-sync.js?v=5.0.2" defer></script>
-  <script src="./js/app.js?v=5.0.2" defer></script>
+  <script src="./js/workouts.js?v=5.1.0" defer></script>
+  <script src="./js/ai-engine.js?v=5.1.0" defer></script>
+  <script src="./js/watch-sync.js?v=5.1.0" defer></script>
+  <script src="./js/exercise-3d.js?v=5.1.0" defer></script>
+  <script src="./js/app.js?v=5.1.0" defer></script>
 </body>
 </html>
