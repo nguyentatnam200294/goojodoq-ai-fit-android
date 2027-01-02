@@ -210,6 +210,7 @@
             <button id="openWarmupBtn" class="btn btn-outline btn-sm" type="button">🤸 Khởi động</button>
             <button id="speakDayPlanBtn" class="btn btn-ghost btn-sm" type="button" title="Đọc giáo án hôm nay bằng giọng nói">🔊 Nghe lịch</button>
             <button id="copyDayPlanBtn" class="btn btn-ghost btn-sm" type="button" title="Sao chép giáo án hôm nay">📋 Copy lịch</button>
+            <button id="setRestDayBtn" class="btn btn-ghost btn-sm" type="button" title="Chuyển ngày này sang nghỉ phục hồi nhẹ">🧘 Ngày nghỉ</button>
             <select id="cloneDaySelect" class="time-input" title="Sao chép giáo án ngày này sang ngày khác">
               <option value="">📑 Chép sang...</option>
               <option value="0">Sang Thứ 2</option>
@@ -371,7 +372,10 @@
         <div class="card">
           <div class="section-head" style="margin:0 0 8px;">
             <h3 class="card-title" style="margin:0;">📊 Báo cáo Tuần (7 ngày)</h3>
-            <button id="pushWeeklyReportBtn" class="btn btn-outline btn-xs" type="button">📡 Đẩy lên FB058</button>
+            <div style="display:flex; gap:5px;">
+              <button id="shareWeeklySummaryBtn" class="btn btn-ghost btn-xs" type="button">📤 Chia sẻ</button>
+              <button id="pushWeeklyReportBtn" class="btn btn-outline btn-xs" type="button">📡 Đẩy lên FB058</button>
+            </div>
           </div>
           <div class="weekly-goal-row">
             <span id="weeklyGoalBadge" class="inline-tag">🎯 0 / 4 buổi tuần này</span>
@@ -390,6 +394,8 @@
           <div class="setting-sub" id="weeklyVerdictText" style="margin-top:3px; color:#6ee7b7;">Hoàn thành buổi tập đầu tiên để AI đánh giá tiến độ tuần nhé!</div>
           <div id="badgesShelf" class="badges-shelf"></div>
           <div id="prWallGrid" class="pr-wall-grid"></div>
+          <div class="setting-sub" style="margin-top:10px;">💪 Cân bằng nhóm cơ tuần này:</div>
+          <div id="muscleBalanceBox" class="muscle-balance-box"></div>
           <div class="setting-sub" style="margin-top:8px;">Bản đồ nhiệt vận động 28 ngày:</div>
           <div id="activityHeatmap" class="heatmap-grid"></div>
           <div class="setting-sub" style="margin-top:10px;">📜 Nhật ký buổi tập gần đây:</div>
@@ -452,6 +458,7 @@
         <div class="progress-wrap">
           <div class="progress-meta">
             <span id="workoutStepLabel">Bài 1 / 5</span>
+            <span id="workoutLiveKcalLabel" class="live-kcal-pill">🔥 ~0 kcal</span>
             <span id="workoutElapsedLabel">00:00</span>
           </div>
           <div class="progress-track">
@@ -536,6 +543,7 @@
             <p id="aiEngineModeLabel">AI nội bộ thông minh • Tự động đẩy FB058</p>
           </div>
           <button id="aiSpeakToggleBtn" class="chip-icon-btn" type="button" title="Bật/tắt AI đọc to câu trả lời">🔇</button>
+          <button id="clearChatBtn" class="chip-icon-btn" type="button" title="Xóa lịch sử trò chuyện AI">🗑</button>
         </div>
 
         <div class="chip-scroll">
@@ -1184,7 +1192,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <span class="version-badge" id="appVersionLabel">v3.7.0 Native</span>
+            <span class="version-badge" id="appVersionLabel">v3.8.0 Native</span>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>
@@ -1212,6 +1220,10 @@
             </div>
             <span class="chevron" id="logsChevron">▾</span>
           </button>
+          <div style="margin-top:8px;">
+            <button id="runDiagnosticsBtn" class="btn btn-outline btn-xs" style="width:100%;" type="button">🩺 Chẩn đoán kết nối FB058 (5 bước)</button>
+            <div id="diagnosticsResultBox" class="diag-box hidden"></div>
+          </div>
           <div id="syncLogsList" class="log-box hidden"></div>
         </div>
       </section>

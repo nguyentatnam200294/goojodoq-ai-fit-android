@@ -939,9 +939,14 @@
     $('playerNextPreview').textContent = nextEx
       ? ('Bài tiếp theo: ' + nextEx.name + ' (' + nextEx.sets + '×' + Store.formatTarget(nextEx) + ')')
       : 'Đây là bài cuối cùng của buổi hôm nay!';
+    if ($('workoutLiveKcalLabel')) {
+      $('workoutLiveKcalLabel').textContent = '🔥 ~' + Math.round(liveBurnedKcal) + ' kcal';
+    }
 
     renderWatchMirrors();
   }
+
+  let liveBurnedKcal = 0;
 
   function startElapsedClock() {
     clearInterval(player.elapsedId);
@@ -949,6 +954,17 @@
       if (!player.paused && player.phase !== 'idle') {
         player.elapsedSec += 1;
         $('workoutElapsedLabel').textContent = formatClock(player.elapsedSec);
+        const ex = getCurrentExercise();
+        const libEx = ex ? Store.getExerciseById(ex.exerciseId) : null;
+        const baseKpm = player.phase === 'rest' ? 1.5 : ((libEx && libEx.kcalPerMin) || 6.5);
+        const bm = loadBodyMetrics();
+        const wtFactor = (bm.weight || 68) / 68;
+        const hrNow = Watch.getStatus().heartRate || simulatedHr || 0;
+        const hrFactor = hrNow > 130 ? 1.15 : 1.0;
+        liveBurnedKcal += (baseKpm * wtFactor * hrFactor) / 60;
+        if ($('workoutLiveKcalLabel')) {
+          $('workoutLiveKcalLabel').textContent = '🔥 ~' + Math.round(liveBurnedKcal) + ' kcal';
+        }
       }
     }, 1000);
   }
@@ -999,6 +1015,7 @@
     activeRepsLeft = ex.type === 'time' ? 0 : (Number(ex.target) || 10);
     if (!player.startedAt) {
       player.startedAt = Date.now();
+      liveBurnedKcal = 0;
       startElapsedClock();
       if (Watch.getStatus().bleConnected && Watch.setDynamicHr) {
         Watch.setDynamicHr(true);
@@ -1101,7 +1118,11 @@
     const day = getActiveDay();
     const stats = Store.estimateDayStats(day);
     const minDone = Math.max(1, Math.round(player.elapsedSec / 60) || stats.totalMin);
-    const kcalEst = Math.round(stats.totalKcal * Math.min(1.2, Math.max(0.4, minDone / Math.max(1, stats.totalMin))));
+    const kcalEst = Math.max(
+      Math.round(liveBurnedKcal),
+      Math.round(stats.totalKcal * Math.min(1.2, Math.max(0.4, minDone / Math.max(1, stats.totalMin))))
+    );
+    liveBurnedKcal = 0;
     playBeep(980, 220);
     if (Watch.vibratePhone) Watch.vibratePhone(150);
     speakVi('Chúc mừng bạn đã hoàn thành buổi tập hôm nay!');
@@ -2161,7 +2182,37 @@
         }).join('')
         : '<div class="setting-sub">Chưa có buổi tập nào được lưu.</div>';
     }
+    renderMuscleBalance();
     renderActivityHeatmap();
+  }
+
+  function renderMuscleBalance() {
+    const box = $('muscleBalanceBox');
+    if (!box) return;
+    const st = Store.getState();
+    const counts = { upper: 0, lower: 0, core: 0, full: 0 };
+    (st.weekPlan || []).forEach((d) => {
+      (d.exercises || []).forEach((ex) => {
+        if (ex.group === 'upper') counts.upper += 1;
+        else if (ex.group === 'lower') counts.lower += 1;
+        else if (ex.group === 'core') counts.core += 1;
+        else if (ex.group === 'hiit' || ex.group === 'fullbody') counts.full += 1;
+      });
+    });
+    const maxC = Math.max(4, counts.upper, counts.lower, counts.core, counts.full);
+    const rows = [
+      { label: '💪 Thân trên', val: counts.upper, color: '#38bdf8' },
+      { label: '🦵 Chân & Mông', val: counts.lower, color: '#a78bfa' },
+      { label: '🔥 Bụng & Core', val: counts.core, color: '#fb923c' },
+      { label: '⚡ HIIT/Toàn thân', val: counts.full, color: '#2dd4bf' }
+    ];
+    box.innerHTML = rows.map((r) => (
+      '<div class="mb-row">' +
+        '<span>' + r.label + '</span>' +
+        '<div class="mb-track"><div class="mb-fill" style="width:' + Math.round((r.val / maxC) * 100) + '%;background:' + r.color + ';"></div></div>' +
+        '<strong style="text-align:right;color:var(--text);">' + r.val + '</strong>' +
+      '</div>'
+    )).join('');
   }
 
   const hiitState = { running: false, phase: 'work', round: 1, totalRounds: 8, workSec: 20, restSec: 10, remainSec: 20, timerId: null };
@@ -3767,7 +3818,7 @@
       try {
         const bundle = {
           app: 'GOOJODOQ AI Fit',
-          version: '3.7.0',
+          version: '3.8.0',
           exportedAt: new Date().toISOString(),
           workoutState: Store.getState(),
           hrHistory: loadMetricHistory(HR_HIST_KEY),
@@ -4135,6 +4186,99 @@
         if (input) input.value = '';
         if (Watch.vibratePhone) Watch.vibratePhone(35);
         showToast('💬 Đã đẩy ghi chú lên màn hình FB058!');
+      });
+    }
+
+    // v3.8.0 — Rest-Day Toggle, Weekly Share, Clear AI Chat & 5-Step Diagnostics
+    if ($('setRestDayBtn')) {
+      $('setRestDayBtn').addEventListener('click', () => {
+        const st = Store.getState();
+        const day = st.weekPlan[st.selectedDayIndex];
+        if (!day) return;
+        if (day.isRest) {
+          day.isRest = false;
+          day.title = 'Đốt mỡ Toàn thân';
+          const ids = st.profile.kneeSafe
+            ? ['pushup_knee', 'squat_body', 'mountain_climber', 'plank_basic']
+            : ['pushup_std', 'squat_body', 'mountain_climber', 'plank_basic'];
+          day.exercises = ids.map((id) => Store.buildItem(id)).filter(Boolean);
+          Store.saveState(st);
+          renderPlanTab();
+          if (Watch.vibratePhone) Watch.vibratePhone(30);
+          showToast('🔥 Đã bật lại ngày tập cho ' + day.shortLabel + '!');
+        } else {
+          day.isRest = true;
+          day.title = 'Nghỉ phục hồi & Giãn cơ';
+          day.exercises = ['cat_cow', 'hamstring_stretch', 'hip_flexor_stretch', 'child_pose']
+            .map((id) => Store.buildItem(id))
+            .filter(Boolean);
+          Store.saveState(st);
+          renderPlanTab();
+          Watch.pushToWatch({
+            title: '🧘 Hôm nay nghỉ phục hồi',
+            body: day.shortLabel + ': Giãn cơ nhẹ 10p & ngủ đủ giấc nhé!',
+            header: 'PHỤC HỒI',
+            kind: 'workout'
+          });
+          if (Watch.vibratePhone) Watch.vibratePhone(30);
+          showToast('🧘 Đã chuyển ' + day.shortLabel + ' sang ngày nghỉ phục hồi!');
+        }
+      });
+    }
+    if ($('shareWeeklySummaryBtn')) {
+      $('shareWeeklySummaryBtn').addEventListener('click', () => {
+        const st = Store.getState();
+        const logs = Array.isArray(st.workoutLogs) ? st.workoutLogs : [];
+        const weekAgo = Date.now() - 7 * 86400000;
+        const recent = logs.filter((l) => new Date(l.timestamp).getTime() >= weekAgo);
+        const totalMin = recent.reduce((s, l) => s + (Number(l.durationMin) || 0), 0);
+        const totalKcal = recent.reduce((s, l) => s + (Number(l.kcal) || 0), 0);
+        const streak = Store.getStreakDays(logs);
+        const goal = loadWeeklyGoal();
+        const score = computeReadinessScore();
+        const text =
+          '📊 BÁO CÁO TUẦN — GOOJODOQ AI FIT (FB058)\n' +
+          '• Hoàn thành: ' + recent.length + ' / ' + goal + ' buổi\n' +
+          '• Tổng thời gian: ' + totalMin + ' phút\n' +
+          '• Năng lượng đốt: ~' + totalKcal + ' kcal\n' +
+          '• Chuỗi ngày tập: ' + streak + ' ngày\n' +
+          '• Điểm Sẵn Sàng hôm nay: ' + score + '/100\n' +
+          '• Kỷ lục bước/ngày: ' + loadPrRecords().maxSteps.toLocaleString('vi-VN') + ' bước';
+        if (Watch.shareText) Watch.shareText('Báo cáo tuần GOOJODOQ AI Fit', text);
+        if (Watch.vibratePhone) Watch.vibratePhone(30);
+        showToast('📤 Đang mở chia sẻ báo cáo tuần!');
+      });
+    }
+    if ($('clearChatBtn')) {
+      $('clearChatBtn').addEventListener('click', () => {
+        const st = Store.getState();
+        st.chatMessages = [{
+          role: 'assistant',
+          timestamp: new Date().toISOString(),
+          text: 'Chào bạn! Đã làm mới cuộc trò chuyện. Bạn muốn nâng cấp giáo án, đánh giá chỉ số FB058 hay tư vấn thực đơn hôm nay?'
+        }];
+        Store.saveState(st);
+        renderChat();
+        showToast('🗑 Đã làm mới cuộc trò chuyện với HLV AI!');
+      });
+    }
+    if ($('runDiagnosticsBtn')) {
+      $('runDiagnosticsBtn').addEventListener('click', () => {
+        const box = $('diagnosticsResultBox');
+        if (!box) return;
+        const ws = Watch.getStatus();
+        const batOptOk = Watch.isBatteryOptimizationIgnored ? Watch.isBatteryOptimizationIgnored() : false;
+        const checks = [
+          { ok: Boolean(ws.bleConnected && ws.hasMoyoungService), txt: '1. Kết nối BLE & kênh MoYoung 0xFEEA (MTU ' + (ws.mtu || 23) + ')' },
+          { ok: Boolean(ws.bleConnected && ws.rssiDbm < 0 && ws.rssiDbm >= -80), txt: '2. Sóng Bluetooth: ' + (ws.rssiDbm < 0 ? (ws.rssiDbm + ' dBm') : 'Chưa đo') },
+          { ok: Boolean(ws.notifAccessEnabled), txt: '3. Quyền đọc thông báo Android (Zalo/SMS/Nhạc/Maps)' },
+          { ok: batOptOk, txt: '4. Tắt tối ưu pin Xiaomi (Giữ kết nối nền 24/7)' },
+          { ok: Boolean(ws.battery >= 20 && ws.autoHrInterval > 0), txt: '5. Pin FB058 (' + (ws.battery >= 0 ? ws.battery + '%' : '--') + ') & Tự đo tim (' + (ws.autoHrInterval || 0) + 'p)' }
+        ];
+        box.innerHTML = checks.map((c) => '<div class="diag-line">' + (c.ok ? '✅ ' : '⚠️ ') + escapeHtml(c.txt) + '</div>').join('');
+        box.classList.remove('hidden');
+        if (Watch.vibratePhone) Watch.vibratePhone(35);
+        showToast('🩺 Hoàn tất chẩn đoán kết nối FB058!');
       });
     }
     if ($('exportCsvBtn')) {

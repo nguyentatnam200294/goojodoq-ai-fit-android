@@ -819,6 +819,22 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         }
 
         @JavascriptInterface
+        fun shareText(title: String, text: String) {
+            runOnUiThread {
+                try {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, title)
+                        putExtra(Intent.EXTRA_TEXT, text)
+                    }
+                    startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Exception) {
+                    WatchStateBus.addLog("warn", "Không mở được bảng chia sẻ Android.")
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun vibratePhone(ms: Int) {
             val dur = ms.coerceIn(10, 400).toLong()
             try {

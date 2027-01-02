@@ -1,6 +1,6 @@
 {
-  "appVersion": "3.7.0",
-  "buildTime": "2027-01-02T09:00:00+07:00",
-  "title": "GOOJODOQ AI Fit v3.7 — BLE Signal Meter, Battery Whitelist & Weekly Goals",
-  "notes": "Đo cường độ sóng BLE trực tiếp (RSSI dBm), Nút kiểm tra & mở cài đặt Không giới hạn pin Xiaomi 24/7, Gửi ghi chú nhanh lên màn FB058, Thanh tiến độ mục tiêu buổi tập tuần (3–6 buổi) & Sao chép giáo án sang ngày khác."
+  "appVersion": "3.8.0",
+  "buildTime": "2027-01-02T09:08:00+07:00",
+  "title": "GOOJODOQ AI Fit v3.8 — Muscle Balance, Live Kcal & FB058 Diagnostics",
+  "notes": "Đếm Calo đốt trực tiếp theo từng giây tập (Live Kcal), Biểu đồ Cân bằng nhóm cơ cả tuần, Nút chuyển nhanh Ngày nghỉ phục hồi, Chia sẻ Báo cáo Tuần ra Android/Zalo, Xóa lịch sử Chat AI & Chẩn đoán kết nối FB058 (5 bước)."
 }

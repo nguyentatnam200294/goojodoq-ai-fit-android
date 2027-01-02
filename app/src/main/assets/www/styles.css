@@ -3008,3 +3008,59 @@ button, input, select {
   justify-content: space-between;
   gap: 8px;
 }
+
+/* v3.8.0 — Muscle Balance, Live Kcal Pill & 5-Step Diagnostics */
+.muscle-balance-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.mb-row {
+  display: grid;
+  grid-template-columns: 90px 1fr 28px;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.mb-track {
+  height: 7px;
+  background: rgba(148, 163, 184, 0.16);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.mb-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--teal-bright);
+}
+
+.live-kcal-pill {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #fb923c;
+  background: rgba(251, 146, 60, 0.14);
+  border: 1px solid rgba(251, 146, 60, 0.35);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.diag-box {
+  margin-top: 8px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.diag-line {
+  font-size: 0.73rem;
+  color: var(--text);
+}

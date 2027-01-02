@@ -676,6 +676,20 @@
     if (hasNative()) global.AndroidWatch.openBatteryOptimizationSettings();
   }
 
+  function shareText(title, text) {
+    const t = String(title || 'GOOJODOQ AI Fit');
+    const body = String(text || '');
+    if (hasNative()) {
+      global.AndroidWatch.shareText(t, body);
+      return true;
+    }
+    if (global.navigator && global.navigator.share) {
+      global.navigator.share({ title: t, text: body }).catch(() => {});
+      return true;
+    }
+    return false;
+  }
+
   function vibratePhone(ms) {
     const dur = Math.max(10, Math.min(400, Number(ms) || 30));
     if (hasNative()) {
@@ -810,7 +824,7 @@
 
   function getAppVersionName() {
     if (hasNative()) return global.AndroidWatch.getAppVersionName();
-    return '3.7.0';
+    return '3.8.0';
   }
 
   function checkApkUpdate() {
@@ -918,6 +932,7 @@
     setBreathingLight: setBreathingLight,
     isBatteryOptimizationIgnored: isBatteryOptimizationIgnored,
     openBatteryOptimizationSettings: openBatteryOptimizationSettings,
+    shareText: shareText,
     vibratePhone: vibratePhone,
     onShortcut: onShortcut,
     setKeepScreenOn: setKeepScreenOn,
