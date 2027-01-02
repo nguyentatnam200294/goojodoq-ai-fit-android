@@ -91,6 +91,7 @@
     stressLevel: 0,
     stressSamples: [],
     breathingLightEnabled: true,
+    rssiDbm: 0,
     scannedDevices: [],
     listeners: new Set(),
     logListeners: new Set()
@@ -232,6 +233,7 @@
         } catch (e) { /* ignore */ }
       }
       state.breathingLightEnabled = typeof s.breathingLightEnabled === 'boolean' ? s.breathingLightEnabled : true;
+      state.rssiDbm = Number(s.rssiDbm) || 0;
       state.scannedDevices = Array.isArray(s.scannedDevices) ? s.scannedDevices : [];
       emit();
     } catch (e) {
@@ -337,6 +339,7 @@
       stressLevel: state.stressLevel,
       stressSamples: state.stressSamples,
       breathingLightEnabled: state.breathingLightEnabled,
+      rssiDbm: state.rssiDbm,
       scannedDevices: state.scannedDevices,
       isSecure: true,
       supportsBle: hasNative(),
@@ -664,6 +667,15 @@
     if (hasNative()) global.AndroidWatch.setBreathingLight(Boolean(enabled));
   }
 
+  function isBatteryOptimizationIgnored() {
+    if (!hasNative()) return false;
+    try { return Boolean(global.AndroidWatch.isBatteryOptimizationIgnored()); } catch (e) { return false; }
+  }
+
+  function openBatteryOptimizationSettings() {
+    if (hasNative()) global.AndroidWatch.openBatteryOptimizationSettings();
+  }
+
   function vibratePhone(ms) {
     const dur = Math.max(10, Math.min(400, Number(ms) || 30));
     if (hasNative()) {
@@ -798,7 +810,7 @@
 
   function getAppVersionName() {
     if (hasNative()) return global.AndroidWatch.getAppVersionName();
-    return '3.6.0';
+    return '3.7.0';
   }
 
   function checkApkUpdate() {
@@ -904,6 +916,8 @@
     queryWatchSports: queryWatchSports,
     syncStress: syncStress,
     setBreathingLight: setBreathingLight,
+    isBatteryOptimizationIgnored: isBatteryOptimizationIgnored,
+    openBatteryOptimizationSettings: openBatteryOptimizationSettings,
     vibratePhone: vibratePhone,
     onShortcut: onShortcut,
     setKeepScreenOn: setKeepScreenOn,

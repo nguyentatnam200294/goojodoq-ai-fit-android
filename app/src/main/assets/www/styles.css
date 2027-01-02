@@ -3000,3 +3000,11 @@ button, input, select {
   color: #fbbf24;
   border: 1px solid rgba(245, 158, 11, 0.35);
 }
+
+/* v3.7.0 — Weekly Workout Goal Row */
+.weekly-goal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}

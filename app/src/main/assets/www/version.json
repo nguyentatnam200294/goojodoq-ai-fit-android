@@ -1,6 +1,6 @@
 {
-  "appVersion": "3.6.0",
-  "buildTime": "2027-01-02T08:55:00+07:00",
-  "title": "GOOJODOQ AI Fit v3.6 — EMOM Pro, Weight Tracking & 7-Day Steps",
-  "notes": "Chế độ EMOM 10p/15p kèm đẩy từng vòng lên FB058, Lưu mức tạ tay (kg) cho từng bài tập, Biểu đồ bước chân 7 ngày qua, Xuất dữ liệu CSV (Excel/Sheets), Đồng bộ hệ mét km/°C (CMD 26) & Đèn thở FB058 (CMD 120)."
+  "appVersion": "3.7.0",
+  "buildTime": "2027-01-02T09:00:00+07:00",
+  "title": "GOOJODOQ AI Fit v3.7 — BLE Signal Meter, Battery Whitelist & Weekly Goals",
+  "notes": "Đo cường độ sóng BLE trực tiếp (RSSI dBm), Nút kiểm tra & mở cài đặt Không giới hạn pin Xiaomi 24/7, Gửi ghi chú nhanh lên màn FB058, Thanh tiến độ mục tiêu buổi tập tuần (3–6 buổi) & Sao chép giáo án sang ngày khác."
 }

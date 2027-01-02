@@ -210,6 +210,16 @@
             <button id="openWarmupBtn" class="btn btn-outline btn-sm" type="button">🤸 Khởi động</button>
             <button id="speakDayPlanBtn" class="btn btn-ghost btn-sm" type="button" title="Đọc giáo án hôm nay bằng giọng nói">🔊 Nghe lịch</button>
             <button id="copyDayPlanBtn" class="btn btn-ghost btn-sm" type="button" title="Sao chép giáo án hôm nay">📋 Copy lịch</button>
+            <select id="cloneDaySelect" class="time-input" title="Sao chép giáo án ngày này sang ngày khác">
+              <option value="">📑 Chép sang...</option>
+              <option value="0">Sang Thứ 2</option>
+              <option value="1">Sang Thứ 3</option>
+              <option value="2">Sang Thứ 4</option>
+              <option value="3">Sang Thứ 5</option>
+              <option value="4">Sang Thứ 6</option>
+              <option value="5">Sang Thứ 7</option>
+              <option value="6">Sang Chủ Nhật</option>
+            </select>
           </div>
         </div>
 
@@ -362,6 +372,18 @@
           <div class="section-head" style="margin:0 0 8px;">
             <h3 class="card-title" style="margin:0;">📊 Báo cáo Tuần (7 ngày)</h3>
             <button id="pushWeeklyReportBtn" class="btn btn-outline btn-xs" type="button">📡 Đẩy lên FB058</button>
+          </div>
+          <div class="weekly-goal-row">
+            <span id="weeklyGoalBadge" class="inline-tag">🎯 0 / 4 buổi tuần này</span>
+            <select id="weeklyGoalSelect" class="time-input" title="Mục tiêu số buổi tập mỗi tuần">
+              <option value="3">3 buổi/tuần</option>
+              <option value="4" selected>4 buổi/tuần</option>
+              <option value="5">5 buổi/tuần</option>
+              <option value="6">6 buổi/tuần</option>
+            </select>
+          </div>
+          <div class="meal-bar-track" style="margin:6px 0 8px;">
+            <div id="weeklyGoalBarFill" class="meal-bar-fill" style="width:0%"></div>
           </div>
           <svg id="weeklyBarsSvg" viewBox="0 0 210 66" class="weekly-svg"></svg>
           <div class="setting-sub" id="weeklyStatsText" style="margin-top:6px;">0 buổi tập • 0 phút • ~0 kcal</div>
@@ -556,6 +578,9 @@
             </div>
             <div class="watch-hr-line">
               Nhịp tim: <strong id="watchHrText">Chưa đo (mở BLE)</strong>
+            </div>
+            <div class="watch-hr-line" id="watchRssiLine">
+              Tín hiệu BLE: <strong id="watchRssiText">--</strong>
             </div>
           </div>
 
@@ -1045,6 +1070,21 @@
           </div>
           <div class="setting-row">
             <div>
+              <div class="setting-name">🔋 Tối ưu pin chạy nền 24/7 (Xiaomi)</div>
+              <div class="setting-sub" id="batteryOptStatusText">Kiểm tra quyền không giới hạn pin Android</div>
+            </div>
+            <button id="openBatteryOptBtn" class="btn btn-outline btn-xs" type="button">Mở cài đặt</button>
+          </div>
+          <div class="setting-col" style="border-top:1px solid var(--border); padding-top:10px; margin-top:6px;">
+            <div class="setting-name">💬 Gửi ghi chú nhanh lên màn FB058</div>
+            <div class="setting-sub">Đẩy nhắc nhở ngắn trực tiếp sang cổ tay (vd: Mua ức gà, Họp 14h...)</div>
+            <div class="api-key-row">
+              <input id="quickNoteInput" type="text" placeholder="Nhập lời nhắc gửi lên đồng hồ..." autocomplete="off" />
+              <button id="sendQuickNoteBtn" class="btn btn-primary btn-sm" type="button">Gửi</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div>
               <div class="setting-name">🕒 Định dạng đồng hồ FB058</div>
               <div class="setting-sub">Đồng bộ thẳng vào chip (CMD 23)</div>
             </div>
@@ -1144,7 +1184,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <span class="version-badge" id="appVersionLabel">v3.6.0 Native</span>
+            <span class="version-badge" id="appVersionLabel">v3.7.0 Native</span>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>

@@ -1659,6 +1659,20 @@
   // ==================== v3.3.0: DAILY CHECK-IN & INSTANT SWAP ====================
   const DAILY_CHECKIN_KEY = 'goojodoq_daily_checkin_v1';
   const STEPS_HIST_KEY = 'goojodoq_daily_steps_hist_v1';
+  const WEEKLY_GOAL_KEY = 'goojodoq_weekly_goal_v1';
+
+  function loadWeeklyGoal() {
+    try {
+      const n = parseInt(localStorage.getItem(WEEKLY_GOAL_KEY) || '4', 10);
+      if (n >= 3 && n <= 6) return n;
+    } catch (e) { /* ignore */ }
+    return 4;
+  }
+
+  function saveWeeklyGoal(n) {
+    const clean = Math.max(3, Math.min(6, Number(n) || 4));
+    try { localStorage.setItem(WEEKLY_GOAL_KEY, String(clean)); } catch (e) { /* ignore */ }
+  }
 
   function loadDailyStepsHist() {
     try { return JSON.parse(localStorage.getItem(STEPS_HIST_KEY) || '{}') || {}; } catch (e) { return {}; }
@@ -2102,6 +2116,10 @@
       }
     });
     const totalSessions = buckets.reduce((s, b) => s + b.sessions, 0);
+    const weeklyGoal = typeof loadWeeklyGoal === 'function' ? loadWeeklyGoal() : 4;
+    if ($('weeklyGoalSelect')) $('weeklyGoalSelect').value = String(weeklyGoal);
+    if ($('weeklyGoalBadge')) $('weeklyGoalBadge').textContent = '🎯 ' + totalSessions + ' / ' + weeklyGoal + ' buổi tuần này';
+    if ($('weeklyGoalBarFill')) $('weeklyGoalBarFill').style.width = Math.min(100, Math.round((totalSessions / Math.max(1, weeklyGoal)) * 100)) + '%';
     const totalKcal = buckets.reduce((s, b) => s + b.kcal, 0);
     const totalMin = buckets.reduce((s, b) => s + b.min, 0);
     const walksCount = Array.isArray(ws.walkHistory) ? ws.walkHistory.length : 0;
@@ -2903,6 +2921,20 @@
       else $('sensorStressSub').textContent = 'Bấm Đọc Stress để kéo dữ liệu từ chip FB058';
     }
     if ($('antiLostToggle')) $('antiLostToggle').checked = Boolean(ws.antiLostEnabled);
+    if ($('watchRssiText')) {
+      if (ws.bleConnected && ws.rssiDbm < 0) {
+        const quality = ws.rssiDbm >= -62 ? 'Rất mạnh' : ws.rssiDbm >= -78 ? 'Ổn định' : 'Yếu';
+        $('watchRssiText').textContent = ws.rssiDbm + ' dBm (' + quality + ')';
+      } else {
+        $('watchRssiText').textContent = 'Chưa kết nối';
+      }
+    }
+    if ($('batteryOptStatusText')) {
+      const ignored = Watch.isBatteryOptimizationIgnored ? Watch.isBatteryOptimizationIgnored() : false;
+      $('batteryOptStatusText').textContent = ignored
+        ? '✓ Đã tắt tối ưu pin — BLE giữ kết nối nền 24/7'
+        : '⚠ Nên đặt "Không hạn chế" để Xiaomi không tắt BLE nền';
+    }
     if ($('breathingLightToggle')) $('breathingLightToggle').checked = Boolean(ws.breathingLightEnabled);
     recordTodayAndYesterdaySteps(ws);
     renderSteps7DayChart();
@@ -3735,7 +3767,7 @@
       try {
         const bundle = {
           app: 'GOOJODOQ AI Fit',
-          version: '3.6.0',
+          version: '3.7.0',
           exportedAt: new Date().toISOString(),
           workoutState: Store.getState(),
           hrHistory: loadMetricHistory(HR_HIST_KEY),
@@ -3749,7 +3781,8 @@
           fastingState: loadFastingState(),
           prRecords: loadPrRecords(),
           dailyCheckins: loadAllCheckins(),
-          dailyStepsHist: loadDailyStepsHist()
+          dailyStepsHist: loadDailyStepsHist(),
+          weeklyGoal: loadWeeklyGoal()
         };
         const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -3786,6 +3819,7 @@
           if (data.prRecords && typeof data.prRecords === 'object') savePrRecords(data.prRecords);
           if (data.dailyCheckins && typeof data.dailyCheckins === 'object') localStorage.setItem(DAILY_CHECKIN_KEY, JSON.stringify(data.dailyCheckins));
           if (data.dailyStepsHist && typeof data.dailyStepsHist === 'object') saveDailyStepsHist(data.dailyStepsHist);
+          if (data.weeklyGoal) saveWeeklyGoal(data.weeklyGoal);
           renderHeader();
           renderPlanTab();
           renderChat();
@@ -4045,6 +4079,62 @@
       $('breathingLightToggle').addEventListener('change', (e) => {
         if (Watch.setBreathingLight) Watch.setBreathingLight(e.target.checked);
         showToast(e.target.checked ? '✨ Đã bật đèn thở cảnh báo trên FB058!' : '✨ Đã tắt đèn thở cảnh báo trên FB058!');
+      });
+    }
+
+    // v3.7.0 — Weekly Goal, Clone Day Plan, Battery Whitelist & Quick Wrist Note
+    if ($('weeklyGoalSelect')) {
+      $('weeklyGoalSelect').addEventListener('change', (e) => {
+        saveWeeklyGoal(parseInt(e.target.value, 10) || 4);
+        renderWeeklyAnalytics();
+        showToast('🎯 Đã cập nhật mục tiêu tuần: ' + loadWeeklyGoal() + ' buổi/tuần!');
+      });
+    }
+    if ($('cloneDaySelect')) {
+      $('cloneDaySelect').addEventListener('change', (e) => {
+        const val = e.target.value;
+        if (val === '') return;
+        const targetIdx = parseInt(val, 10);
+        const st = Store.getState();
+        const src = st.weekPlan[st.selectedDayIndex];
+        const dst = st.weekPlan[targetIdx];
+        if (src && dst && targetIdx !== st.selectedDayIndex) {
+          dst.exercises = src.exercises.map((item) => Object.assign({}, item, {
+            uid: item.exerciseId + '_' + Math.random().toString(36).slice(2, 8)
+          }));
+          dst.isRest = false;
+          Store.saveState(st);
+          renderPlanTab();
+          if (Watch.vibratePhone) Watch.vibratePhone(30);
+          showToast('📑 Đã chép giáo án sang ' + dst.shortLabel + '!');
+        }
+        e.target.value = '';
+      });
+    }
+    if ($('openBatteryOptBtn')) {
+      $('openBatteryOptBtn').addEventListener('click', () => {
+        if (Watch.openBatteryOptimizationSettings) Watch.openBatteryOptimizationSettings();
+        showToast('🔋 Chọn "Không hạn chế" cho GOOJODOQ AI Fit để giữ BLE nền 24/7!');
+      });
+    }
+    if ($('sendQuickNoteBtn')) {
+      $('sendQuickNoteBtn').addEventListener('click', async () => {
+        const input = $('quickNoteInput');
+        const text = input ? input.value.trim() : '';
+        if (!text) {
+          showToast('Hãy nhập nội dung ghi chú trước khi gửi nhé!');
+          return;
+        }
+        await Watch.pushToWatch({
+          title: '💬 Ghi chú nhanh',
+          body: text,
+          header: 'GHI CHÚ',
+          screenTitle: text.slice(0, 24),
+          kind: 'upgrade'
+        });
+        if (input) input.value = '';
+        if (Watch.vibratePhone) Watch.vibratePhone(35);
+        showToast('💬 Đã đẩy ghi chú lên màn hình FB058!');
       });
     }
     if ($('exportCsvBtn')) {

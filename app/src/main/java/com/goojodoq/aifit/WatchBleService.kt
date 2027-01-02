@@ -1578,6 +1578,7 @@ class WatchBleService : Service() {
         WatchStateBus.connected = false
         WatchStateBus.connecting = false
         WatchStateBus.hasMoyoungService = false
+        WatchStateBus.rssiDbm = 0
         WatchStateBus.dynamicHrActive = false
         WatchStateBus.measuringHr = false
         WatchStateBus.measuringSpO2 = false
@@ -1609,6 +1610,7 @@ class WatchBleService : Service() {
                 WatchStateBus.connected = false
                 WatchStateBus.connecting = false
                 WatchStateBus.hasMoyoungService = false
+                WatchStateBus.rssiDbm = 0
                 WatchStateBus.dynamicHrActive = false
                 opQueue.clear()
                 opInFlight = false
@@ -1650,6 +1652,13 @@ class WatchBleService : Service() {
             try {
                 if (hasConnectPermission()) g.discoverServices()
             } catch (_: SecurityException) { /* ignore */ }
+        }
+
+        override fun onReadRemoteRssi(gatt: BluetoothGatt, rssi: Int, status: Int) {
+            if (status == BluetoothGatt.GATT_SUCCESS && rssi < 0) {
+                WatchStateBus.rssiDbm = rssi
+                WatchStateBus.emitState()
+            }
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
@@ -1919,6 +1928,11 @@ class WatchBleService : Service() {
     private fun enqueueStepsAndBatteryRead() {
         batteryChar?.let { enqueueOp(GattOp.ReadChar(it, "read_battery")) }
         stepsChar?.let { enqueueOp(GattOp.ReadChar(it, "read_steps")) }
+        try {
+            if (hasConnectPermission()) gatt?.readRemoteRssi()
+        } catch (_: SecurityException) {
+            // ignore
+        }
     }
 
     private fun sendCommand(cmd: Int, payload: ByteArray, label: String) {
