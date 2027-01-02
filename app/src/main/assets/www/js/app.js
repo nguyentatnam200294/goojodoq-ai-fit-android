@@ -874,6 +874,7 @@
 
     const nextEx = day.exercises[player.exIndex + 1];
     if (isRest) {
+      if ($('timerRingWrap')) $('timerRingWrap').classList.remove('rep-tap');
       $('playerPhaseBadge').textContent = 'NGHỈ NGƠI';
       $('playerExName').textContent = 'Hít thở sâu & thả lỏng';
       $('playerSetBadge').textContent = 'Chuẩn bị: ' + (player.setIndex < ex.sets ? ('Hiệp ' + (player.setIndex + 1) + ' — ' + ex.name) : (nextEx ? nextEx.name : 'Hoàn thành!'));
@@ -897,10 +898,18 @@
         $('timerMainVal').textContent = String(displaySec);
         $('timerUnit').textContent = 'giây';
         setRingProgress(player.phase === 'work' ? (displaySec / Math.max(1, ex.target)) : 1);
+        if ($('timerRingWrap')) $('timerRingWrap').classList.remove('rep-tap');
+      } else if (player.phase === 'work') {
+        const left = activeRepsLeft > 0 ? activeRepsLeft : ex.target;
+        $('timerMainVal').textContent = String(left);
+        $('timerUnit').textContent = 'còn lại (chạm để đếm)';
+        setRingProgress(left / Math.max(1, ex.target));
+        if ($('timerRingWrap')) $('timerRingWrap').classList.add('rep-tap');
       } else {
         $('timerMainVal').textContent = String(ex.target);
         $('timerUnit').textContent = 'lần';
         setRingProgress(1);
+        if ($('timerRingWrap')) $('timerRingWrap').classList.remove('rep-tap');
       }
       $('playerTip').textContent = ex.tip || '';
       if (player.phase === 'idle') {
@@ -965,6 +974,8 @@
     $('wwPushStatus').textContent = 'Đã đẩy lúc ' + new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   }
 
+  let activeRepsLeft = 0;
+
   function startWorkPhase() {
     clearInterval(player.timerId);
     const ex = getCurrentExercise();
@@ -974,6 +985,7 @@
     }
     player.phase = 'work';
     player.paused = false;
+    activeRepsLeft = ex.type === 'time' ? 0 : (Number(ex.target) || 10);
     if (!player.startedAt) {
       player.startedAt = Date.now();
       startElapsedClock();
@@ -2026,6 +2038,22 @@
       else if (totalSessions >= 1) $('weeklyVerdictText').textContent = '🌱 Đánh giá AI: Khởi đầu tốt! Cố gắng duy trì ít nhất 4 buổi/tuần nhé.';
       else $('weeklyVerdictText').textContent = 'Hoàn thành buổi tập đầu tiên để AI đánh giá tiến độ tuần nhé!';
     }
+    const histListEl = $('workoutHistoryList');
+    if (histListEl) {
+      const logsAll = Array.isArray(st.workoutLogs) ? st.workoutLogs : [];
+      histListEl.innerHTML = logsAll.length
+        ? logsAll.slice(0, 8).map((l, idx) => {
+          const dt = new Date(l.timestamp).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+          const hrPart = l.avgHr ? (' • ♥' + l.avgHr) : '';
+          return (
+            '<div class="wk-hist-item">' +
+              '<span><strong>' + escapeHtml(l.dayTitle || 'Buổi tập') + '</strong> • ' + (l.durationMin || 1) + 'p • ~' + (l.kcal || 0) + ' kcal' + hrPart + ' (' + dt + ')</span>' +
+              '<button type="button" data-del-wlog="' + idx + '" aria-label="Xóa buổi tập">×</button>' +
+            '</div>'
+          );
+        }).join('')
+        : '<div class="setting-sub">Chưa có buổi tập nào được lưu.</div>';
+    }
     renderActivityHeatmap();
   }
 
@@ -2151,6 +2179,17 @@
       if ($('macroKcalVal')) $('macroKcalVal').textContent = cutKcal.toLocaleString('vi-VN');
       if ($('macroProteinVal')) $('macroProteinVal').textContent = proteinG + 'g';
       if ($('macroWaterVal')) $('macroWaterVal').textContent = waterL + 'L';
+      const bf = Math.max(5, Math.min(55, (1.20 * bmi) + (0.23 * age) - (isFemale ? 5.4 : 16.2)));
+      if ($('bodyFatVal')) $('bodyFatVal').textContent = bf.toFixed(1) + '%';
+      if (m.waist > 0) {
+        const whtr = m.waist / m.height;
+        const wTxt = whtr < 0.50 ? 'Eo/Cao lý tưởng' : whtr < 0.55 ? 'Cần siết mỡ bụng' : 'Cảnh báo mỡ nội tạng';
+        if ($('whtrVal')) $('whtrVal').textContent = whtr.toFixed(2);
+        if ($('whtrStatusText')) $('whtrStatusText').textContent = wTxt;
+      } else {
+        if ($('whtrVal')) $('whtrVal').textContent = '--';
+        if ($('whtrStatusText')) $('whtrStatusText').textContent = 'Nhập vòng eo để tính';
+      }
     }
 
     const wh = loadMetricHistory(WEIGHT_HIST_KEY);
@@ -2770,6 +2809,22 @@
           '</div>'
         );
       }).join('');
+    }
+    const wsSportsEl = $('watchSportsList');
+    if (wsSportsEl) {
+      const sports = Array.isArray(ws.watchSports) ? ws.watchSports.slice(0, 6) : [];
+      wsSportsEl.innerHTML = sports.length
+        ? sports.map((sp) => {
+          const min = Math.max(1, Math.round((Number(sp.durationSec) || 0) / 60));
+          const hrPart = sp.avgHr ? (' • ♥' + sp.avgHr) : '';
+          return (
+            '<div class="walk-hist-item">' +
+              '<span><strong>🏃 ' + escapeHtml(sp.typeName || 'Thể thao') + ' ' + min + 'p</strong></span>' +
+              '<span>' + (sp.steps || 0) + 'b • ' + (sp.calories || 0) + 'kcal' + hrPart + '</span>' +
+            '</div>'
+          );
+        }).join('')
+        : '<div class="setting-sub">Chưa kéo buổi thể thao nào từ chip FB058.</div>';
     }
 
     // Live Fat-Burn Zone Bar on Workout tab
@@ -3554,7 +3609,7 @@
       try {
         const bundle = {
           app: 'GOOJODOQ AI Fit',
-          version: '3.3.0',
+          version: '3.4.0',
           exportedAt: new Date().toISOString(),
           workoutState: Store.getState(),
           hrHistory: loadMetricHistory(HR_HIST_KEY),
@@ -3986,6 +4041,57 @@
     }
     if ($('shareWorkoutCardBtn')) {
       $('shareWorkoutCardBtn').addEventListener('click', shareWorkoutAchievementPoster);
+    }
+
+    // v3.4.0 — Tap-to-Rep, Delete Workout Log, Watch Sports Sync & Android Shortcuts
+    if ($('timerRingWrap')) {
+      $('timerRingWrap').addEventListener('click', () => {
+        if (player.phase !== 'work') return;
+        const ex = getCurrentExercise();
+        if (!ex || ex.type === 'time') return;
+        if (activeRepsLeft <= 0) activeRepsLeft = Number(ex.target) || 1;
+        activeRepsLeft -= 1;
+        playBeep(680, 55);
+        if (activeRepsLeft <= 0) {
+          advanceAfterSet();
+        } else {
+          renderWorkoutTab();
+        }
+      });
+    }
+    if ($('workoutHistoryList')) {
+      $('workoutHistoryList').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-del-wlog]');
+        if (!btn) return;
+        const idx = parseInt(btn.dataset.delWlog, 10);
+        const st = Store.getState();
+        if (Array.isArray(st.workoutLogs) && idx >= 0 && idx < st.workoutLogs.length) {
+          st.workoutLogs.splice(idx, 1);
+          Store.saveState(st);
+          renderPlanTab();
+          showToast('🗑 Đã xóa buổi tập khỏi nhật ký!');
+        }
+      });
+    }
+    if ($('queryWatchSportsBtn')) {
+      $('queryWatchSportsBtn').addEventListener('click', () => {
+        const res = Watch.queryWatchSports();
+        showToast(res.message);
+      });
+    }
+    if (Watch.onShortcut) {
+      Watch.onShortcut((action) => {
+        if (action === 'workout') {
+          switchTab('tab-workout');
+          showToast('⚡ Sẵn sàng buổi tập hôm nay!');
+        } else if (action === 'hr') {
+          switchTab('tab-watch');
+          showToast('♥ Đang kích hoạt đo nhịp tim trên FB058!');
+        } else if (action === 'ai') {
+          switchTab('tab-ai');
+          showToast('✨ HLV AI sẵn sàng hỗ trợ!');
+        }
+      });
     }
 
     // Body Metrics & Fat-Loss Macro Tracker

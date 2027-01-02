@@ -131,6 +131,7 @@ class WatchBleService : Service() {
         const val ACTION_SET_QUICK_VIEW_NIGHT_OFF = "com.goojodoq.aifit.SET_QUICK_VIEW_NIGHT_OFF"
         const val ACTION_SET_TIME_24H = "com.goojodoq.aifit.SET_TIME_24H"
         const val ACTION_SET_WATCH_FACE_SLOT = "com.goojodoq.aifit.SET_WATCH_FACE_SLOT"
+        const val ACTION_QUERY_WATCH_SPORTS = "com.goojodoq.aifit.QUERY_WATCH_SPORTS"
         const val ACTION_SYNC_HW_DND = "com.goojodoq.aifit.SYNC_HW_DND"
         const val ACTION_SYNC_HW_SEDENTARY = "com.goojodoq.aifit.SYNC_HW_SEDENTARY"
         const val ACTION_SYNC_ALL = "com.goojodoq.aifit.SYNC_ALL"
@@ -682,6 +683,14 @@ class WatchBleService : Service() {
                 sendCommand(MoyoungProtocol.CMD_SET_DISPLAY_WATCH_FACE, MoyoungProtocol.watchFaceSlotPayload(slot), "watch_face_$slot")
                 WatchStateBus.addLog("ok", "⌚ Đã chuyển mặt đồng hồ phần cứng sang Mặt số $slot.")
             }
+            ACTION_QUERY_WATCH_SPORTS -> {
+                if (!WatchStateBus.connected) {
+                    WatchStateBus.addLog("warn", "Chưa kết nối FB058 — không kéo được lịch sử thể thao.")
+                } else {
+                    sendCommand(MoyoungProtocol.CMD_QUERY_MOVEMENT_HEART_RATE, ByteArray(0), "query_watch_sports")
+                    WatchStateBus.addLog("info", "🏃 Đang yêu cầu lịch sử buổi thể thao trên FB058 (CMD 55)...")
+                }
+            }
             ACTION_SYNC_HW_DND -> {
                 val en = intent.getBooleanExtra(EXTRA_ENABLED, true)
                 val s = intent.getIntExtra(EXTRA_START_HOUR, 23).coerceIn(0, 23)
@@ -724,6 +733,9 @@ class WatchBleService : Service() {
                         sendCommand(MoyoungProtocol.CMD_SET_QUICK_VIEW_TIME, MoyoungProtocol.quickViewTimePayload(WatchStateBus.quickViewNightOff), "sync_all_qvt")
                         sendCommand(MoyoungProtocol.CMD_SET_STEP_LENGTH, MoyoungProtocol.stepLengthPayload(WatchStateBus.stepLengthCm), "sync_all_stride")
                     }, 1650L)
+                    handler.postDelayed({
+                        sendCommand(MoyoungProtocol.CMD_QUERY_MOVEMENT_HEART_RATE, ByteArray(0), "sync_all_sports")
+                    }, 1850L)
                     WatchStateBus.addLog("ok", "⚡ Đang đồng bộ toàn bộ dữ liệu với GOOJODOQ FB058!")
                 }
             }
@@ -1845,6 +1857,21 @@ class WatchBleService : Service() {
                             WatchStateBus.watchFaceSlot = ev.slot
                             getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putInt(KEY_WATCH_FACE_SLOT, ev.slot).apply()
                             WatchStateBus.addLog("ok", "⌚ Đồng hồ đang hiển thị Mặt số ${ev.slot}.")
+                        }
+                        is MoyoungProtocol.WatchEvent.WatchSportsData -> {
+                            val arr = JSONArray()
+                            for (rec in ev.records) {
+                                arr.put(JSONObject().apply {
+                                    put("typeName", rec.typeName)
+                                    put("durationSec", rec.durationSec)
+                                    put("steps", rec.steps)
+                                    put("distanceM", rec.distanceM)
+                                    put("calories", rec.calories)
+                                    put("avgHr", rec.avgHr)
+                                })
+                            }
+                            WatchStateBus.watchSportsJson = arr.toString()
+                            WatchStateBus.addLog("ok", "🏃 Đã kéo ${ev.records.size} buổi thể thao ghi trên FB058!")
                         }
                         is MoyoungProtocol.WatchEvent.RawFrame -> {
                             WatchStateBus.addLog("info", "RX cmd=0x${"%02X".format(ev.cmd)} (${ev.payload.size}B): ${MoyoungProtocol.bytesToHex(ev.payload)}")

@@ -87,6 +87,7 @@
     watchFaceSlot: 1,
     quickViewNightOff: true,
     stepLengthCm: 70,
+    watchSports: [],
     scannedDevices: [],
     listeners: new Set(),
     logListeners: new Set()
@@ -214,6 +215,12 @@
       state.watchFaceSlot = Math.max(1, Math.min(5, Number(s.watchFaceSlot) || 1));
       state.quickViewNightOff = typeof s.quickViewNightOff === 'boolean' ? s.quickViewNightOff : true;
       state.stepLengthCm = Number(s.stepLengthCm) || 70;
+      if (s.watchSportsJson) {
+        try {
+          const parsedSports = JSON.parse(s.watchSportsJson);
+          if (Array.isArray(parsedSports)) state.watchSports = parsedSports;
+        } catch (e) { /* ignore */ }
+      }
       state.scannedDevices = Array.isArray(s.scannedDevices) ? s.scannedDevices : [];
       emit();
     } catch (e) {
@@ -315,6 +322,7 @@
       watchFaceSlot: state.watchFaceSlot,
       quickViewNightOff: state.quickViewNightOff,
       stepLengthCm: state.stepLengthCm,
+      watchSports: state.watchSports,
       scannedDevices: state.scannedDevices,
       isSecure: true,
       supportsBle: hasNative(),
@@ -626,6 +634,21 @@
     if (hasNative()) global.AndroidWatch.setWatchFaceSlot(Number(slot) || 1);
   }
 
+  function queryWatchSports() {
+    if (!hasNative()) return { ok: false, message: 'Cần app Android APK.' };
+    global.AndroidWatch.queryWatchSports();
+    return { ok: true, message: 'Đang kéo buổi thể thao từ đồng hồ FB058 (CMD 55)...' };
+  }
+
+  const shortcutListeners = new Set();
+  global.onNativeShortcut = function (action) {
+    shortcutListeners.forEach((fn) => { try { fn(String(action || '')); } catch (e) { /* ignore */ } });
+  };
+  function onShortcut(fn) {
+    shortcutListeners.add(fn);
+    return () => shortcutListeners.delete(fn);
+  }
+
   function setKeepScreenOn(enable) {
     if (hasNative()) global.AndroidWatch.setKeepScreenOn(Boolean(enable));
   }
@@ -742,7 +765,7 @@
 
   function getAppVersionName() {
     if (hasNative()) return global.AndroidWatch.getAppVersionName();
-    return '3.3.0';
+    return '3.4.0';
   }
 
   function checkApkUpdate() {
@@ -845,6 +868,8 @@
     setQuickViewNightOff: setQuickViewNightOff,
     setTime24h: setTime24h,
     setWatchFaceSlot: setWatchFaceSlot,
+    queryWatchSports: queryWatchSports,
+    onShortcut: onShortcut,
     setKeepScreenOn: setKeepScreenOn,
     onVoiceResult: onVoiceResult,
     onCameraShutter: onCameraShutter,

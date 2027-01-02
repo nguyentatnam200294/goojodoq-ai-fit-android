@@ -262,6 +262,16 @@
               <span>Nước uống</span>
             </div>
           </div>
+          <div id="bodyCompRow" class="body-comp-row">
+            <div class="comp-pill">
+              <strong id="bodyFatVal">--%</strong>
+              <span>% Mỡ cơ thể (ước lượng)</span>
+            </div>
+            <div class="comp-pill">
+              <strong id="whtrVal">--</strong>
+              <span id="whtrStatusText">Tỷ lệ Eo / Cao (WHtR)</span>
+            </div>
+          </div>
           <div class="chart-box" style="margin-top:8px;">
             <div class="chart-head">
               <span>Biểu đồ Cân nặng</span>
@@ -353,6 +363,8 @@
           <div id="prWallGrid" class="pr-wall-grid"></div>
           <div class="setting-sub" style="margin-top:8px;">Bản đồ nhiệt vận động 28 ngày:</div>
           <div id="activityHeatmap" class="heatmap-grid"></div>
+          <div class="setting-sub" style="margin-top:10px;">📜 Nhật ký buổi tập gần đây:</div>
+          <div id="workoutHistoryList" class="wk-hist-list"></div>
         </div>
 
         <!-- Upgrade history -->
@@ -430,7 +442,7 @@
           <h3 class="player-ex-name" id="playerExName">Hít đất cơ bản</h3>
           <div class="player-set-badge" id="playerSetBadge">Hiệp 1 / 3</div>
 
-          <div class="timer-ring-wrap">
+          <div class="timer-ring-wrap" id="timerRingWrap" title="Chạm để đếm lùi từng lần tập">
             <svg class="timer-ring" viewBox="0 0 180 180">
               <circle class="ring-bg" cx="90" cy="90" r="78" />
               <circle class="ring-fg" id="timerRingFg" cx="90" cy="90" r="78" />
@@ -688,6 +700,8 @@
           </div>
           <button id="startStopWalkBtn" class="btn btn-primary btn-xs" style="width:100%; margin-top:4px;" type="button">▶ Ghi đi bộ ngay</button>
           <div id="walkHistoryList" class="walk-hist-list"></div>
+          <button id="queryWatchSportsBtn" class="btn btn-outline btn-xs" style="width:100%; margin-top:8px;" type="button">↻ Kéo buổi thể thao ghi trên FB058 (CMD 55)</button>
+          <div id="watchSportsList" class="walk-hist-list"></div>
         </div>
 
         <!-- 2-Way Music Control Card -->
@@ -1096,7 +1110,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <span class="version-badge" id="appVersionLabel">v3.3.0 Native</span>
+            <span class="version-badge" id="appVersionLabel">v3.4.0 Native</span>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>

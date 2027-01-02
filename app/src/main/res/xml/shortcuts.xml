@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="sc_workout"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_workout">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.goojodoq.aifit"
+            android:targetClass="com.goojodoq.aifit.MainActivity">
+            <extra android:name="shortcut_action" android:value="workout" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="sc_hr"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_hr">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.goojodoq.aifit"
+            android:targetClass="com.goojodoq.aifit.MainActivity">
+            <extra android:name="shortcut_action" android:value="hr" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="sc_ai"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_ai">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.goojodoq.aifit"
+            android:targetClass="com.goojodoq.aifit.MainActivity">
+            <extra android:name="shortcut_action" android:value="ai" />
+        </intent>
+    </shortcut>
+</shortcuts>

@@ -42,6 +42,7 @@ object MoyoungProtocol {
     const val CMD_SYNC_PAST_SLEEP_AND_STEP = 51
     const val ARG_SYNC_YESTERDAY_STEPS = 1
     const val CMD_QUERY_PAST_HR_1 = 53
+    const val CMD_QUERY_MOVEMENT_HEART_RATE = 55
     const val CMD_SEND_MESSAGE = 65
     const val CMD_SET_WEATHER_FUTURE = 66
     const val CMD_SET_WEATHER_TODAY = 67
@@ -372,6 +373,73 @@ object MoyoungProtocol {
         val remMin: Int
     )
 
+    data class WatchSportRecord(
+        val typeName: String,
+        val durationSec: Int,
+        val steps: Int,
+        val distanceM: Int,
+        val calories: Int,
+        val avgHr: Int
+    )
+
+    /** Parse CMD_QUERY_MOVEMENT_HEART_RATE (55) sport sessions recorded directly on FB058. */
+    fun parseWatchSportsPayload(data: ByteArray): List<WatchSportRecord> {
+        if (data.size < 24) return emptyList()
+        val (ver, stride) = when {
+            data.size % 30 == 0 -> 3 to 30
+            data.size % 26 == 0 -> 2 to 26
+            data.size % 24 == 0 -> 1 to 24
+            else -> return emptyList()
+        }
+        val list = mutableListOf<WatchSportRecord>()
+        val count = data.size / stride
+        for (i in 0 until count) {
+            val offset = i * stride
+            val buf = ByteBuffer.wrap(data, offset, stride).order(ByteOrder.LITTLE_ENDIAN)
+            var avgHr = 0
+            if (ver == 2 || ver == 3) {
+                buf.get() // subtype
+                buf.get() // entry num
+            }
+            val startRaw = buf.int
+            val endRaw = buf.int
+            val validSec = buf.short.toInt() and 0xFFFF
+            if (ver == 1) {
+                buf.get() // entry num
+            } else if (ver == 2) {
+                avgHr = buf.get().toInt() and 0xFF
+            } else {
+                buf.get() // reserved
+            }
+            val typeByte = buf.get().toInt() and 0xFF
+            val steps = buf.int.coerceAtLeast(0)
+            val distM = buf.int.coerceAtLeast(0)
+            val kcal = if (ver == 2) {
+                buf.int.coerceAtLeast(0)
+            } else {
+                (buf.short.toInt() and 0xFFFF)
+            }
+            if (ver == 3 && buf.hasRemaining()) {
+                avgHr = buf.get().toInt() and 0xFF
+            }
+            if (startRaw == 0 && endRaw == 0 && validSec == 0 && steps == 0) continue
+            if (validSec <= 0 && steps <= 0 && kcal <= 0) continue
+            val name = when (typeByte) {
+                0 -> "Đi bộ"
+                1 -> "Chạy bộ"
+                2 -> "Đạp xe"
+                3 -> "Nhảy dây"
+                4 -> "Cầu lông"
+                5 -> "Bóng rổ"
+                6 -> "Bóng đá"
+                7 -> "Bơi lội"
+                else -> "Thể thao FB058"
+            }
+            list.add(WatchSportRecord(name, validSec, steps, distM, kcal, if (avgHr in 30..240) avgHr else 0))
+        }
+        return list
+    }
+
     /** Parse CMD_SYNC_SLEEP (50) triples: (type, start_h, start_m). */
     fun parseSleepPayload(payload: ByteArray): SleepSummary? {
         if (payload.size < 6 || payload.size % 3 != 0) return null
@@ -459,6 +527,7 @@ object MoyoungProtocol {
         data class PastHeartRate(val packetIndex: Int, val samples: List<Int>) : WatchEvent()
         data class YesterdaySteps(val steps: Int, val distanceM: Int, val calories: Int) : WatchEvent()
         data class WatchFaceChanged(val slot: Int) : WatchEvent()
+        data class WatchSportsData(val records: List<WatchSportRecord>) : WatchEvent()
         data class RawFrame(val cmd: Int, val payload: ByteArray) : WatchEvent()
     }
 
@@ -542,6 +611,9 @@ object MoyoungProtocol {
             CMD_QUERY_DISPLAY_WATCH_FACE -> {
                 val slot = if (payload.isNotEmpty()) (payload[0].toInt() and 0xFF).coerceIn(1, 5) else 1
                 WatchEvent.WatchFaceChanged(slot)
+            }
+            CMD_QUERY_MOVEMENT_HEART_RATE -> {
+                WatchEvent.WatchSportsData(parseWatchSportsPayload(payload))
             }
             else -> WatchEvent.RawFrame(cmd, payload)
         }

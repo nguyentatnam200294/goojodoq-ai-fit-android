@@ -41,6 +41,7 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var fellBackToLocal = false
     private var didAutoCheckUpdate = false
+    private var pendingShortcutAction: String? = null
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -159,6 +160,7 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
                         didAutoCheckUpdate = true
                         mainHandler.postDelayed({ triggerApkUpdateCheck() }, 3000L)
                     }
+                    dispatchPendingShortcut()
                 }
             }
             addJavascriptInterface(AndroidWatchBridge(), "AndroidWatch")
@@ -168,7 +170,36 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
 
         requestNeededPermissions()
         WatchBleService.dispatch(this, WatchBleService.ACTION_START)
+        handleShortcutIntent(intent)
         webView.loadUrl(LIVE_UI_URL)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShortcutIntent(intent)
+    }
+
+    private fun handleShortcutIntent(inIntent: Intent?) {
+        val action = inIntent?.getStringExtra("shortcut_action") ?: return
+        if (action.isBlank()) return
+        pendingShortcutAction = action
+        if (action == "hr") {
+            WatchBleService.dispatch(this, WatchBleService.ACTION_START_HR)
+        }
+        if (::webView.isInitialized) {
+            mainHandler.postDelayed({ dispatchPendingShortcut() }, 250L)
+        }
+    }
+
+    private fun dispatchPendingShortcut() {
+        val act = pendingShortcutAction ?: return
+        if (!::webView.isInitialized) return
+        val quoted = JSONObject.quote(act)
+        pendingShortcutAction = null
+        runOnUiThread {
+            webView.evaluateJavascript("if(window.onNativeShortcut){window.onNativeShortcut($quoted);}", null)
+        }
     }
 
     override fun onResume() {
@@ -740,6 +771,11 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
             WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SET_WATCH_FACE_SLOT) {
                 putExtra(WatchBleService.EXTRA_SLOT, slot)
             }
+        }
+
+        @JavascriptInterface
+        fun queryWatchSports() {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_QUERY_WATCH_SPORTS)
         }
 
         @JavascriptInterface

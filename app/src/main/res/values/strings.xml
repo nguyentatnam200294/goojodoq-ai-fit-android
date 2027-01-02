@@ -2,4 +2,7 @@
 <resources>
     <string name="app_name">GOOJODOQ AI Fit</string>
     <string name="notification_listener_label">GOOJODOQ AI Fit (Thay Da Fit)</string>
+    <string name="shortcut_workout">Tập ngay</string>
+    <string name="shortcut_hr">Đo nhịp tim</string>
+    <string name="shortcut_ai">HLV AI</string>
 </resources>

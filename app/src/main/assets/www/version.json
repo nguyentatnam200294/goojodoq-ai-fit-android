@@ -1,6 +1,6 @@
 {
-  "appVersion": "3.3.0",
-  "buildTime": "2027-01-02T08:30:00+07:00",
-  "title": "GOOJODOQ AI Fit v3.3 — Smart Widget, Instant Swap & Daily Check-in",
-  "notes": "Widget màn hình chính 3 nút kèm % mục tiêu bước, Check-in thể trạng hàng ngày (tự điều chỉnh Điểm Sẵn Sàng), Đổi bài tập tương đương 1 chạm (⇄), Nhãn cân bằng calo (Còn/Vượt kcal), AI tư vấn nhịn ăn 16:8 & Bản tin tổng hợp đa chỉ số lên FB058."
+  "appVersion": "3.4.0",
+  "buildTime": "2027-01-02T08:40:00+07:00",
+  "title": "GOOJODOQ AI Fit v3.4 — Android Shortcuts, Watch Sports Sync & Tap-to-Rep",
+  "notes": "Lối tắt nhấn giữ icon app Android (Tập ngay / Đo tim / HLV AI), Kéo buổi thể thao ghi trên FB058 (CMD 55), Chạm vòng đếm lùi số lần tập (Tap-to-Rep), Tính % mỡ cơ thể & Tỷ lệ Eo/Cao (WHtR) & Nhật ký buổi tập gần đây (có xóa)."
 }
