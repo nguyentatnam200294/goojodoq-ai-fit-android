@@ -1,6 +1,6 @@
 {
-  "appVersion": "3.1.0",
-  "buildTime": "2027-01-02T08:15:00+07:00",
-  "title": "GOOJODOQ AI Fit v3.1 — Hardware Control & Pro Trainer",
-  "notes": "Điều khiển phần cứng FB058 thật (Lắc tay sáng màn CMD 24, 12h/24h CMD 23, Đổi mặt đồng hồ 1–5 CMD 25, DND & Nhắc ngồi lâu vào chip), Giữ sáng màn hình khi tập, Nút chỉnh nghỉ -15s/+15s & Hướng dẫn Khởi động/Giãn cơ 3 phút."
+  "appVersion": "3.2.0",
+  "buildTime": "2027-01-02T08:22:00+07:00",
+  "title": "GOOJODOQ AI Fit v3.2 — Pro Fat-Loss & Hardware Precision",
+  "notes": "Hẹn giờ Nhịn ăn gián đoạn (16:8/14:10/18:6), Bảng Kỷ lục cá nhân PR Wall, Tự tạo bài tập riêng, Chia sẻ ảnh thành tích buổi tập 1080×1080, Hiệu chuẩn độ dài bước chân (CMD 84) & Tắt lắc tay sáng màn ban đêm (CMD 114)."
 }

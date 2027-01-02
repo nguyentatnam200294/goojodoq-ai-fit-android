@@ -87,6 +87,8 @@ class WatchBleService : Service() {
         const val KEY_QUICK_VIEW = "quick_view"
         const val KEY_TIME_24H = "time_24h"
         const val KEY_WATCH_FACE_SLOT = "watch_face_slot"
+        const val KEY_QUICK_VIEW_NIGHT_OFF = "quick_view_night_off"
+        const val KEY_STEP_LENGTH_CM = "step_length_cm"
         const val DEFAULT_MAC = "AF:57:10:EA:15:F3"
 
         const val ACTION_START = "com.goojodoq.aifit.START"
@@ -126,6 +128,7 @@ class WatchBleService : Service() {
         const val ACTION_SET_ANTI_LOST = "com.goojodoq.aifit.SET_ANTI_LOST"
         const val ACTION_SET_GPS_WALK = "com.goojodoq.aifit.SET_GPS_WALK"
         const val ACTION_SET_QUICK_VIEW = "com.goojodoq.aifit.SET_QUICK_VIEW"
+        const val ACTION_SET_QUICK_VIEW_NIGHT_OFF = "com.goojodoq.aifit.SET_QUICK_VIEW_NIGHT_OFF"
         const val ACTION_SET_TIME_24H = "com.goojodoq.aifit.SET_TIME_24H"
         const val ACTION_SET_WATCH_FACE_SLOT = "com.goojodoq.aifit.SET_WATCH_FACE_SLOT"
         const val ACTION_SYNC_HW_DND = "com.goojodoq.aifit.SYNC_HW_DND"
@@ -605,7 +608,12 @@ class WatchBleService : Service() {
                 val age = intent.getIntExtra(EXTRA_AGE, 25)
                 val female = intent.getBooleanExtra(EXTRA_FEMALE, false)
                 sendCommand(MoyoungProtocol.CMD_SET_USER_INFO, MoyoungProtocol.userInfoPayload(h, w, age, female), "set_user_info")
-                WatchStateBus.addLog("ok", "Đã ghi hồ sơ cơ thể (${h}cm, ${w}kg, ${age}t) vào chip FB058!")
+                val strideCm = (h * 0.415).toInt().coerceIn(40, 110)
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putInt(KEY_STEP_LENGTH_CM, strideCm).apply()
+                WatchStateBus.stepLengthCm = strideCm
+                WatchStateBus.emitState()
+                sendCommand(MoyoungProtocol.CMD_SET_STEP_LENGTH, MoyoungProtocol.stepLengthPayload(strideCm), "set_step_length")
+                WatchStateBus.addLog("ok", "Đã ghi hồ sơ cơ thể (${h}cm, ${w}kg, ${age}t) & hiệu chuẩn bước ${strideCm}cm vào chip FB058!")
             }
             ACTION_SET_DOMINANT_HAND -> {
                 val right = intent.getBooleanExtra(EXTRA_RIGHT_HAND, false)
@@ -649,6 +657,14 @@ class WatchBleService : Service() {
                 WatchStateBus.emitState()
                 sendCommand(MoyoungProtocol.CMD_SET_QUICK_VIEW, MoyoungProtocol.quickViewPayload(en), "quick_view")
                 WatchStateBus.addLog("ok", if (en) "✋ Đã bật lắc cổ tay sáng màn trên FB058." else "✋ Đã tắt lắc cổ tay sáng màn trên FB058.")
+            }
+            ACTION_SET_QUICK_VIEW_NIGHT_OFF -> {
+                val en = intent.getBooleanExtra(EXTRA_ENABLED, true)
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(KEY_QUICK_VIEW_NIGHT_OFF, en).apply()
+                WatchStateBus.quickViewNightOff = en
+                WatchStateBus.emitState()
+                sendCommand(MoyoungProtocol.CMD_SET_QUICK_VIEW_TIME, MoyoungProtocol.quickViewTimePayload(en), "quick_view_time")
+                WatchStateBus.addLog("ok", if (en) "🌙 Đã tắt lắc tay sáng màn ban đêm (22h–07h) trên FB058." else "🌙 Đã bật lắc tay sáng màn cả ngày (00h–24h).")
             }
             ACTION_SET_TIME_24H -> {
                 val is24 = intent.getBooleanExtra(EXTRA_ENABLED, true)
@@ -705,6 +721,8 @@ class WatchBleService : Service() {
                         sendCommand(MoyoungProtocol.CMD_SET_TIME_SYSTEM, MoyoungProtocol.timeSystemPayload(WatchStateBus.time24h), "sync_all_ts")
                         sendCommand(MoyoungProtocol.CMD_SET_DO_NOT_DISTURB_TIME, MoyoungProtocol.dndTimePayload(WatchStateBus.dndEnabled, WatchStateBus.dndStartHour, WatchStateBus.dndEndHour), "sync_all_dnd")
                         sendCommand(MoyoungProtocol.CMD_SET_SEDENTARY_REMINDER, MoyoungProtocol.sedentaryReminderPayload(WatchStateBus.sedentaryEnabled), "sync_all_sed")
+                        sendCommand(MoyoungProtocol.CMD_SET_QUICK_VIEW_TIME, MoyoungProtocol.quickViewTimePayload(WatchStateBus.quickViewNightOff), "sync_all_qvt")
+                        sendCommand(MoyoungProtocol.CMD_SET_STEP_LENGTH, MoyoungProtocol.stepLengthPayload(WatchStateBus.stepLengthCm), "sync_all_stride")
                     }, 1650L)
                     WatchStateBus.addLog("ok", "⚡ Đang đồng bộ toàn bộ dữ liệu với GOOJODOQ FB058!")
                 }
@@ -755,6 +773,8 @@ class WatchBleService : Service() {
         WatchStateBus.quickViewEnabled = prefs.getBoolean(KEY_QUICK_VIEW, true)
         WatchStateBus.time24h = prefs.getBoolean(KEY_TIME_24H, true)
         WatchStateBus.watchFaceSlot = prefs.getInt(KEY_WATCH_FACE_SLOT, 1).coerceIn(1, 5)
+        WatchStateBus.quickViewNightOff = prefs.getBoolean(KEY_QUICK_VIEW_NIGHT_OFF, true)
+        WatchStateBus.stepLengthCm = prefs.getInt(KEY_STEP_LENGTH_CM, 70).coerceIn(40, 110)
     }
 
     private fun recordWalkHrSample(bpm: Int) {

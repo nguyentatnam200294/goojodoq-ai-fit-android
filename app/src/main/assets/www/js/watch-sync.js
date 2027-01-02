@@ -85,6 +85,8 @@
     quickViewEnabled: true,
     time24h: true,
     watchFaceSlot: 1,
+    quickViewNightOff: true,
+    stepLengthCm: 70,
     scannedDevices: [],
     listeners: new Set(),
     logListeners: new Set()
@@ -210,6 +212,8 @@
       state.quickViewEnabled = typeof s.quickViewEnabled === 'boolean' ? s.quickViewEnabled : true;
       state.time24h = typeof s.time24h === 'boolean' ? s.time24h : true;
       state.watchFaceSlot = Math.max(1, Math.min(5, Number(s.watchFaceSlot) || 1));
+      state.quickViewNightOff = typeof s.quickViewNightOff === 'boolean' ? s.quickViewNightOff : true;
+      state.stepLengthCm = Number(s.stepLengthCm) || 70;
       state.scannedDevices = Array.isArray(s.scannedDevices) ? s.scannedDevices : [];
       emit();
     } catch (e) {
@@ -309,6 +313,8 @@
       quickViewEnabled: state.quickViewEnabled,
       time24h: state.time24h,
       watchFaceSlot: state.watchFaceSlot,
+      quickViewNightOff: state.quickViewNightOff,
+      stepLengthCm: state.stepLengthCm,
       scannedDevices: state.scannedDevices,
       isSecure: true,
       supportsBle: hasNative(),
@@ -608,6 +614,10 @@
     if (hasNative()) global.AndroidWatch.setQuickViewEnabled(Boolean(enabled));
   }
 
+  function setQuickViewNightOff(enabled) {
+    if (hasNative()) global.AndroidWatch.setQuickViewNightOff(Boolean(enabled));
+  }
+
   function setTime24h(is24h) {
     if (hasNative()) global.AndroidWatch.setTime24h(Boolean(is24h));
   }
@@ -732,7 +742,7 @@
 
   function getAppVersionName() {
     if (hasNative()) return global.AndroidWatch.getAppVersionName();
-    return '3.1.0';
+    return '3.2.0';
   }
 
   function checkApkUpdate() {
@@ -832,6 +842,7 @@
     startVoiceInput: startVoiceInput,
     dialEmergency: dialEmergency,
     setQuickViewEnabled: setQuickViewEnabled,
+    setQuickViewNightOff: setQuickViewNightOff,
     setTime24h: setTime24h,
     setWatchFaceSlot: setWatchFaceSlot,
     setKeepScreenOn: setKeepScreenOn,

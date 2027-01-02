@@ -244,6 +244,7 @@
     if (typeof renderDailyWater === 'function') renderDailyWater();
     if (typeof renderWeeklyAnalytics === 'function') renderWeeklyAnalytics();
     if (typeof renderAchievementBadges === 'function') renderAchievementBadges();
+    if (typeof renderPrWall === 'function') renderPrWall();
     if (typeof renderReadinessCard === 'function') renderReadinessCard();
     strip.innerHTML = st.weekPlan.map((d) => {
       const classes = ['day-pill'];
@@ -1074,6 +1075,13 @@
     $('rpeSummaryStats').innerHTML =
       '<strong>' + escapeHtml(day.title) + '</strong><br/>' +
       'Thời gian: <strong>' + minDone + ' phút</strong> • Ước tính: <strong>~' + kcalEst + ' kcal</strong>';
+    lastCompletedSummary = {
+      title: day.title,
+      minDone: minDone,
+      kcalEst: kcalEst,
+      hr: Watch.getStatus().heartRate || simulatedHr || 0,
+      streak: Store.getStreakDays(Store.getState().workoutLogs) + 1
+    };
     openModal('rpeModal');
 
     player.phase = 'idle';
@@ -1508,6 +1516,211 @@
     warmupState.remainSec = getWarmupList()[0].sec;
     renderWarmupModal();
     openModal('warmupModal');
+  }
+
+  // ==================== v3.2.0: FASTING TIMER, PR WALL & SHARE POSTER ====================
+  const FASTING_STATE_KEY = 'goojodoq_fasting_v1';
+  const PR_RECORDS_KEY = 'goojodoq_pr_records_v1';
+  let lastCompletedSummary = null;
+
+  function loadFastingState() {
+    try {
+      const s = JSON.parse(localStorage.getItem(FASTING_STATE_KEY) || '{}') || {};
+      return {
+        active: Boolean(s.active),
+        startTime: Number(s.startTime) || 0,
+        targetHours: Math.max(12, Math.min(24, Number(s.targetHours) || 16)),
+        notifiedGoal: Boolean(s.notifiedGoal)
+      };
+    } catch (e) {
+      return { active: false, startTime: 0, targetHours: 16, notifiedGoal: false };
+    }
+  }
+
+  function saveFastingState(obj) {
+    try { localStorage.setItem(FASTING_STATE_KEY, JSON.stringify(obj)); } catch (e) { /* ignore */ }
+  }
+
+  function formatHms(totalSec) {
+    const s = Math.max(0, Math.floor(totalSec));
+    const hh = String(Math.floor(s / 3600)).padStart(2, '0');
+    const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+    const ss = String(s % 60).padStart(2, '0');
+    return hh + ':' + mm + ':' + ss;
+  }
+
+  function getFastingPhaseLabel(elapsedHours) {
+    if (elapsedHours < 4) return '🍽 Tiêu hóa';
+    if (elapsedHours < 12) return '📉 Hạ đường huyết';
+    if (elapsedHours < 16) return '🔥 Đốt mỡ thừa';
+    return '⚡ Tự thực tế bào';
+  }
+
+  function renderFastingCard() {
+    const f = loadFastingState();
+    const sel = $('fastingPresetSelect');
+    if (sel && !f.active) sel.value = String(f.targetHours);
+    if (!f.active || !f.startTime) {
+      if ($('fastingTimerText')) $('fastingTimerText').textContent = '00:00:00';
+      if ($('fastingPhaseBadge')) $('fastingPhaseBadge').textContent = 'Chưa bật';
+      if ($('fastingSubText')) $('fastingSubText').textContent = 'Chọn khung ' + f.targetHours + ':' + (24 - f.targetHours) + ' rồi bấm Bắt đầu để đếm pha đốt mỡ.';
+      if ($('fastingBarFill')) $('fastingBarFill').style.width = '0%';
+      if ($('fastingToggleBtn')) $('fastingToggleBtn').textContent = '▶ Bắt đầu nhịn';
+      return;
+    }
+    const elapsedSec = Math.max(0, Math.floor((Date.now() - f.startTime) / 1000));
+    const targetSec = f.targetHours * 3600;
+    const elapsedHrs = elapsedSec / 3600;
+    const pct = Math.min(100, Math.round((elapsedSec / targetSec) * 100));
+    const remainSec = Math.max(0, targetSec - elapsedSec);
+    if ($('fastingTimerText')) $('fastingTimerText').textContent = formatHms(elapsedSec);
+    if ($('fastingPhaseBadge')) $('fastingPhaseBadge').textContent = getFastingPhaseLabel(elapsedHrs);
+    if ($('fastingBarFill')) $('fastingBarFill').style.width = pct + '%';
+    if ($('fastingToggleBtn')) $('fastingToggleBtn').textContent = '⏹ Kết thúc nhịn';
+    if ($('fastingSubText')) {
+      $('fastingSubText').textContent = remainSec > 0
+        ? ('Mục tiêu ' + f.targetHours + 'h (' + pct + '%) • Còn lại ' + formatHms(remainSec))
+        : ('🎉 Đã đạt mục tiêu ' + f.targetHours + ' giờ nhịn ăn đốt mỡ!');
+    }
+    if (elapsedSec >= targetSec && !f.notifiedGoal) {
+      f.notifiedGoal = true;
+      saveFastingState(f);
+      Watch.pushToWatch({
+        title: '🎉 Hoàn thành nhịn ăn ' + f.targetHours + 'h!',
+        body: 'Bạn đã đạt khung đốt mỡ mục tiêu! Uống nước & ăn bữa giàu đạm nhé.',
+        header: 'NHỊN ĂN GIÁN ĐOẠN',
+        kind: 'upgrade'
+      });
+      showToast('🎉 Chúc mừng! Bạn đã đạt mục tiêu nhịn ăn ' + f.targetHours + ' giờ!');
+    }
+  }
+
+  function loadPrRecords() {
+    try {
+      const r = JSON.parse(localStorage.getItem(PR_RECORDS_KEY) || '{}') || {};
+      return { maxSteps: Number(r.maxSteps) || 0, bestStreak: Number(r.bestStreak) || 0 };
+    } catch (e) {
+      return { maxSteps: 0, bestStreak: 0 };
+    }
+  }
+
+  function savePrRecords(rec) {
+    try { localStorage.setItem(PR_RECORDS_KEY, JSON.stringify(rec)); } catch (e) { /* ignore */ }
+  }
+
+  function renderPrWall() {
+    const grid = $('prWallGrid');
+    if (!grid) return;
+    const st = Store.getState();
+    const ws = Watch.getStatus();
+    const logs = Array.isArray(st.workoutLogs) ? st.workoutLogs : [];
+    const maxKcal = logs.reduce((m, l) => Math.max(m, Number(l.kcal) || 0), 0);
+    const maxMin = logs.reduce((m, l) => Math.max(m, Number(l.durationMin) || 0), 0);
+    const curStreak = Store.getStreakDays(logs);
+    const rec = loadPrRecords();
+    let changed = false;
+    if ((Number(ws.steps) || 0) > rec.maxSteps) {
+      rec.maxSteps = Number(ws.steps) || 0;
+      changed = true;
+    }
+    if (curStreak > rec.bestStreak) {
+      rec.bestStreak = curStreak;
+      changed = true;
+    }
+    if (changed) savePrRecords(rec);
+    grid.innerHTML =
+      '<div class="pr-tile"><strong>~' + maxKcal + ' kcal</strong><span>🔥 Kcal kỷ lục/buổi</span></div>' +
+      '<div class="pr-tile"><strong>' + maxMin + ' phút</strong><span>⏱ Buổi dài nhất</span></div>' +
+      '<div class="pr-tile"><strong>' + rec.maxSteps.toLocaleString('vi-VN') + '</strong><span>👟 Bước kỷ lục/ngày</span></div>' +
+      '<div class="pr-tile"><strong>' + rec.bestStreak + ' ngày</strong><span>🏆 Chuỗi dài nhất</span></div>';
+  }
+
+  function shareWorkoutAchievementPoster() {
+    const info = lastCompletedSummary || {
+      title: getActiveDay() ? getActiveDay().title : 'Giảm mỡ – Tăng cơ',
+      minDone: 20,
+      kcalEst: 150,
+      hr: Watch.getStatus().heartRate || 0,
+      streak: Store.getStreakDays(Store.getState().workoutLogs)
+    };
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080;
+    canvas.height = 1080;
+    const ctx = canvas.getContext('2d');
+    const style = getComputedStyle(document.body);
+    const accent = style.getPropertyValue('--teal-bright').trim() || '#2dd4bf';
+    const grad = ctx.createLinearGradient(0, 0, 1080, 1080);
+    grad.addColorStop(0, '#0b1117');
+    grad.addColorStop(1, '#111d29');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 1080, 1080);
+
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(48, 48, 984, 984);
+
+    ctx.fillStyle = accent;
+    ctx.font = 'bold 42px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('GOOJODOQ AI FIT • FB058', 540, 170);
+
+    ctx.fillStyle = '#f1f5f9';
+    ctx.font = 'bold 64px sans-serif';
+    ctx.fillText('HOÀN THÀNH BUỔI TẬP!', 540, 290);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '44px sans-serif';
+    ctx.fillText(String(info.title).slice(0, 28), 540, 365);
+
+    const tiles = [
+      { label: 'THỜI GIAN', val: info.minDone + ' phút', x: 290, y: 560 },
+      { label: 'NĂNG LƯỢNG', val: '~' + info.kcalEst + ' kcal', x: 790, y: 560 },
+      { label: 'NHỊP TIM', val: info.hr ? (info.hr + ' BPM') : 'Đã ghi nhận', x: 290, y: 780 },
+      { label: 'CHUỖI TẬP', val: info.streak + ' ngày', x: 790, y: 780 }
+    ];
+    tiles.forEach((t) => {
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillRect(t.x - 200, t.y - 95, 400, 175);
+      ctx.strokeStyle = 'rgba(148,163,184,0.28)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(t.x - 200, t.y - 95, 400, 175);
+      ctx.fillStyle = accent;
+      ctx.font = 'bold 54px sans-serif';
+      ctx.fillText(t.val, t.x, t.y);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '28px sans-serif';
+      ctx.fillText(t.label, t.x, t.y + 52);
+    });
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = '32px sans-serif';
+    ctx.fillText(new Date().toLocaleDateString('vi-VN') + '  •  Tập tại nhà mỗi ngày', 540, 965);
+
+    const fileName = 'GOOJODOQ-Workout-' + new Date().toISOString().slice(0, 10) + '.png';
+    const downloadFallback = (dataUrl) => {
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast('📤 Đã tải ảnh thành tích buổi tập (1080×1080)!');
+    };
+    if (canvas.toBlob && navigator.canShare) {
+      canvas.toBlob(async (blob) => {
+        if (!blob) { downloadFallback(canvas.toDataURL('image/png')); return; }
+        const file = new File([blob], fileName, { type: 'image/png' });
+        if (navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], title: 'Thành tích GOOJODOQ AI Fit' });
+            return;
+          } catch (e) { /* user cancelled or unsupported */ }
+        }
+        downloadFallback(canvas.toDataURL('image/png'));
+      }, 'image/png');
+    } else {
+      downloadFallback(canvas.toDataURL('image/png'));
+    }
   }
 
   // ==================== DAILY WATER & ACHIEVEMENT BADGES (v2.7.0) ====================
@@ -2434,6 +2647,7 @@
     if ($('powerSavingToggle')) $('powerSavingToggle').checked = Boolean(ws.powerSavingEnabled);
     if ($('dominantHandSelect')) $('dominantHandSelect').value = ws.rightHandMode ? 'right' : 'left';
     if ($('quickViewToggle')) $('quickViewToggle').checked = Boolean(ws.quickViewEnabled);
+    if ($('quickViewNightOffToggle')) $('quickViewNightOffToggle').checked = Boolean(ws.quickViewNightOff);
     if ($('time24hSelect')) $('time24hSelect').value = ws.time24h ? '24' : '12';
     if ($('watchFaceSlotsRow')) {
       const activeSlot = Number(ws.watchFaceSlot) || 1;
@@ -3244,7 +3458,7 @@
       try {
         const bundle = {
           app: 'GOOJODOQ AI Fit',
-          version: '3.1.0',
+          version: '3.2.0',
           exportedAt: new Date().toISOString(),
           workoutState: Store.getState(),
           hrHistory: loadMetricHistory(HR_HIST_KEY),
@@ -3254,7 +3468,9 @@
           dailyMeals: loadAllMeals(),
           dailyWater: loadAllWater(),
           sosPhone: loadSosPhone(),
-          appTheme: loadAppTheme()
+          appTheme: loadAppTheme(),
+          fastingState: loadFastingState(),
+          prRecords: loadPrRecords()
         };
         const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -3287,6 +3503,8 @@
           if (data.dailyWater && typeof data.dailyWater === 'object') localStorage.setItem(WATER_LOG_KEY, JSON.stringify(data.dailyWater));
           if (typeof data.sosPhone === 'string' && data.sosPhone.trim()) localStorage.setItem(SOS_PHONE_KEY, data.sosPhone.replace(/[^\d+]/g, '') || '115');
           if (typeof data.appTheme === 'string') applyAppTheme(data.appTheme);
+          if (data.fastingState && typeof data.fastingState === 'object') saveFastingState(data.fastingState);
+          if (data.prRecords && typeof data.prRecords === 'object') savePrRecords(data.prRecords);
           renderHeader();
           renderPlanTab();
           renderChat();
@@ -3507,6 +3725,12 @@
         showToast(e.target.checked ? '✋ Đã bật lắc cổ tay sáng màn trên FB058!' : '✋ Đã tắt lắc cổ tay sáng màn!');
       });
     }
+    if ($('quickViewNightOffToggle')) {
+      $('quickViewNightOffToggle').addEventListener('change', (e) => {
+        if (Watch.setQuickViewNightOff) Watch.setQuickViewNightOff(e.target.checked);
+        showToast(e.target.checked ? '🌙 Tắt lắc tay sáng màn ban đêm (22h–07h)!' : '☀ Lắc tay sáng màn hoạt động cả ngày!');
+      });
+    }
     if ($('time24hSelect')) {
       $('time24hSelect').addEventListener('change', (e) => {
         const is24 = e.target.value === '24';
@@ -3551,6 +3775,91 @@
         warmupState.remainSec = getWarmupList()[0].sec;
         renderWarmupModal();
       });
+    }
+
+    // v3.2.0 — Intermittent Fasting, Custom Exercise Creator & Share Poster
+    if ($('fastingPresetSelect')) {
+      $('fastingPresetSelect').addEventListener('change', (e) => {
+        const f = loadFastingState();
+        f.targetHours = Math.max(12, Math.min(24, Number(e.target.value) || 16));
+        saveFastingState(f);
+        renderFastingCard();
+      });
+    }
+    if ($('fastingToggleBtn')) {
+      $('fastingToggleBtn').addEventListener('click', () => {
+        const f = loadFastingState();
+        if (f.active) {
+          const hrs = ((Date.now() - f.startTime) / 3600000).toFixed(1);
+          f.active = false;
+          f.startTime = 0;
+          f.notifiedGoal = false;
+          saveFastingState(f);
+          showToast('⏹ Đã kết thúc phiên nhịn ăn (' + hrs + ' giờ).');
+        } else {
+          const target = $('fastingPresetSelect') ? (Number($('fastingPresetSelect').value) || 16) : 16;
+          saveFastingState({ active: true, startTime: Date.now(), targetHours: target, notifiedGoal: false });
+          Watch.pushToWatch({
+            title: '⏳ Bắt đầu nhịn ăn ' + target + 'h',
+            body: 'Khung ' + target + ':' + (24 - target) + ' • Nhớ uống đủ nước nhé!',
+            header: 'NHỊN ĂN ĐỐT MỠ',
+            kind: 'workout'
+          });
+          showToast('⏳ Đã bắt đầu đếm giờ nhịn ăn ' + target + ':' + (24 - target) + '!');
+        }
+        renderFastingCard();
+      });
+    }
+    if ($('fastingPushWatchBtn')) {
+      $('fastingPushWatchBtn').addEventListener('click', () => {
+        const f = loadFastingState();
+        if (!f.active) {
+          showToast('Hãy bấm Bắt đầu nhịn ăn trước nhé!');
+          return;
+        }
+        const elapsedSec = Math.max(0, Math.floor((Date.now() - f.startTime) / 1000));
+        Watch.pushToWatch({
+          title: '⏳ Nhịn ăn: ' + formatHms(elapsedSec),
+          body: getFastingPhaseLabel(elapsedSec / 3600) + ' • Mục tiêu ' + f.targetHours + 'h',
+          header: 'NHỊN ĂN ĐỐT MỠ',
+          kind: 'workout'
+        });
+        showToast('📡 Đã đẩy trạng thái nhịn ăn lên FB058!');
+      });
+    }
+    if ($('createCustomExBtn')) {
+      $('createCustomExBtn').addEventListener('click', () => {
+        const nameEl = $('customExNameInput');
+        const name = nameEl ? nameEl.value.trim() : '';
+        if (!name) {
+          showToast('Hãy nhập tên bài tập tự tạo nhé!');
+          return;
+        }
+        const type = ($('customExTypeSelect') && $('customExTypeSelect').value === 'time') ? 'time' : 'reps';
+        const sets = Math.max(1, Math.min(10, parseInt($('customExSetsInput') ? $('customExSetsInput').value : '3', 10) || 3));
+        const target = Math.max(5, Math.min(180, parseInt($('customExTargetInput') ? $('customExTargetInput').value : '12', 10) || 12));
+        const item = {
+          uid: 'custom_' + Date.now(),
+          exerciseId: 'custom',
+          name: name,
+          group: 'fullbody',
+          type: type,
+          sets: sets,
+          target: target,
+          restSec: 40,
+          tip: 'Bài tập tự tạo — giữ form chuẩn và kiểm soát hơi thở.'
+        };
+        const st = Store.getState();
+        st.weekPlan[st.selectedDayIndex].exercises.push(item);
+        Store.saveState(st);
+        if (nameEl) nameEl.value = '';
+        renderPlanTab();
+        closeModal('addExerciseModal');
+        showToast('➕ Đã thêm bài tập riêng "' + name + '"!');
+      });
+    }
+    if ($('shareWorkoutCardBtn')) {
+      $('shareWorkoutCardBtn').addEventListener('click', shareWorkoutAchievementPoster);
     }
 
     // Body Metrics & Fat-Loss Macro Tracker
@@ -3640,6 +3949,7 @@
       renderHeader();
       renderWatchMirrors();
       renderWatchTab();
+      renderPrWall();
     });
     Watch.onLog(() => {
       if (logsExpanded) renderWatchTab();
@@ -3658,10 +3968,15 @@
     registerServiceWorker();
     renderHeader();
     renderPlanTab();
+    renderFastingCard();
+    renderPrWall();
     renderWorkoutTab();
     renderChat();
     renderWatchTab();
     startReminderLoop();
+    setInterval(() => {
+      if (loadFastingState().active) renderFastingCard();
+    }, 1000);
 
     // Update watch preview clocks every 30s
     setInterval(renderWatchMirrors, 30000);

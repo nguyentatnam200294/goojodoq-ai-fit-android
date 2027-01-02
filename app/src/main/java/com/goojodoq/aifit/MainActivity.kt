@@ -722,6 +722,13 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         }
 
         @JavascriptInterface
+        fun setQuickViewNightOff(enabled: Boolean) {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SET_QUICK_VIEW_NIGHT_OFF) {
+                putExtra(WatchBleService.EXTRA_ENABLED, enabled)
+            }
+        }
+
+        @JavascriptInterface
         fun setTime24h(is24h: Boolean) {
             WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SET_TIME_24H) {
                 putExtra(WatchBleService.EXTRA_ENABLED, is24h)

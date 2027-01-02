@@ -308,6 +308,29 @@
           <button id="pushMealSummaryBtn" class="btn btn-outline btn-xs" style="width:100%; margin-top:8px;" type="button">📡 Đẩy tổng dinh dưỡng lên FB058</button>
         </div>
 
+        <!-- Intermittent Fasting Fat-Loss Timer -->
+        <div class="card">
+          <div class="section-head" style="margin:0 0 8px;">
+            <h3 class="card-title" style="margin:0;">⏳ Nhịn ăn gián đoạn (Đốt mỡ)</h3>
+            <span class="inline-tag" id="fastingPhaseBadge">Chưa bật</span>
+          </div>
+          <div id="fastingTimerText" class="fasting-timer">00:00:00</div>
+          <div id="fastingSubText" class="setting-sub" style="text-align:center;">Chọn khung 16:8 rồi bấm Bắt đầu để đếm pha đốt mỡ.</div>
+          <div class="meal-bar-track" style="margin:8px 0;">
+            <div id="fastingBarFill" class="meal-bar-fill" style="width:0%"></div>
+          </div>
+          <div class="sensor-controls-row">
+            <select id="fastingPresetSelect" class="time-input">
+              <option value="16" selected>16:8 Đốt mỡ chuẩn</option>
+              <option value="14">14:10 Dễ bắt đầu</option>
+              <option value="18">18:6 Đốt mỡ sâu</option>
+              <option value="12">12:12 Nhẹ nhàng</option>
+            </select>
+            <button id="fastingToggleBtn" class="btn btn-primary btn-xs" type="button">▶ Bắt đầu nhịn</button>
+            <button id="fastingPushWatchBtn" class="btn btn-ghost btn-xs" type="button" title="Đẩy trạng thái lên FB058">📡</button>
+          </div>
+        </div>
+
         <!-- 7-Day Weekly Analytics Report -->
         <div class="card">
           <div class="section-head" style="margin:0 0 8px;">
@@ -318,6 +341,7 @@
           <div class="setting-sub" id="weeklyStatsText" style="margin-top:6px;">0 buổi tập • 0 phút • ~0 kcal</div>
           <div class="setting-sub" id="weeklyVerdictText" style="margin-top:3px; color:#6ee7b7;">Hoàn thành buổi tập đầu tiên để AI đánh giá tiến độ tuần nhé!</div>
           <div id="badgesShelf" class="badges-shelf"></div>
+          <div id="prWallGrid" class="pr-wall-grid"></div>
           <div class="setting-sub" style="margin-top:8px;">Bản đồ nhiệt vận động 28 ngày:</div>
           <div id="activityHeatmap" class="heatmap-grid"></div>
         </div>
@@ -954,6 +978,16 @@
           </div>
           <div class="setting-row">
             <div>
+              <div class="setting-name">🌙 Tắt lắc tay sáng màn ban đêm (22h–07h)</div>
+              <div class="setting-sub">Tránh chói mắt khi trở mình (CMD 114)</div>
+            </div>
+            <label class="switch">
+              <input id="quickViewNightOffToggle" type="checkbox" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <div>
               <div class="setting-name">🕒 Định dạng đồng hồ FB058</div>
               <div class="setting-sub">Đồng bộ thẳng vào chip (CMD 23)</div>
             </div>
@@ -1052,7 +1086,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <span class="version-badge" id="appVersionLabel">v3.1.0 Native</span>
+            <span class="version-badge" id="appVersionLabel">v3.2.0 Native</span>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>
@@ -1127,6 +1161,21 @@
         <h3>Thêm bài tập tại nhà</h3>
         <button class="modal-close" type="button" data-close-modal="addExerciseModal">×</button>
       </div>
+      <div class="custom-ex-box">
+        <div class="setting-name" style="margin-bottom:6px;">➕ Tạo bài tập riêng của bạn</div>
+        <div class="custom-ex-row">
+          <input id="customExNameInput" type="text" placeholder="Tên bài tập tự tạo (vd: Kéo xà, Nhảy dây...)" autocomplete="off" />
+        </div>
+        <div class="custom-ex-row" style="margin-top:6px;">
+          <select id="customExTypeSelect" class="time-input">
+            <option value="reps" selected>Số lần</option>
+            <option value="time">Số giây</option>
+          </select>
+          <input id="customExSetsInput" type="number" min="1" max="10" value="3" placeholder="Hiệp" title="Số hiệp" />
+          <input id="customExTargetInput" type="number" min="5" max="180" value="12" placeholder="Lần/giây" title="Số lần hoặc số giây" />
+          <button id="createCustomExBtn" class="btn btn-primary btn-xs" type="button">+ Thêm bài riêng</button>
+        </div>
+      </div>
       <div class="filter-row" id="libraryFilterRow"></div>
       <div id="libraryPickerList" class="picker-list"></div>
     </div>
@@ -1141,6 +1190,7 @@
       </div>
       <div class="modal-body">
         <div class="rpe-summary" id="rpeSummaryStats"></div>
+        <button id="shareWorkoutCardBtn" class="btn btn-ai btn-xs" type="button" style="width:100%; margin:8px 0 10px;">📤 Tải / Chia sẻ ảnh thành tích buổi tập</button>
         <p class="rpe-question">Bạn thấy buổi tập hôm nay thế nào để AI tự nâng cấp buổi sau?</p>
         <div class="rpe-grid">
           <button class="rpe-btn easy" type="button" data-rpe="rpe_easy">

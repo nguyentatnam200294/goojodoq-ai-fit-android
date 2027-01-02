@@ -48,6 +48,7 @@ object MoyoungProtocol {
     const val CMD_SET_MUSIC_INFO = 68
     const val CMD_SET_WEATHER_LOCATION = 69
     const val CMD_RETURN_PRINCIPAL_SCREEN = 83
+    const val CMD_SET_STEP_LENGTH = 84
     const val CMD_FIND_MY_WATCH = 97
     const val CMD_FIND_MY_PHONE = 98
     const val CMD_NOTIFY_WEATHER_CHANGE = 100
@@ -58,6 +59,7 @@ object MoyoungProtocol {
     const val CMD_TRIGGER_MEASURE_SPO2 = 107
     const val CMD_TRIGGER_MEASURE_HR = 109
     const val CMD_SET_DO_NOT_DISTURB_TIME = 113
+    const val CMD_SET_QUICK_VIEW_TIME = 114
     const val CMD_SET_MUSIC_STATE = 123
     const val CMD_SET_POWER_SAVING = 148 // 0x94
     const val CMD_SET_SUNRISE_SUNSET = 181
@@ -351,6 +353,16 @@ object MoyoungProtocol {
         byteArrayOf(startH.coerceIn(0, 23).toByte(), 0, endH.coerceIn(0, 23).toByte(), 0)
     } else {
         byteArrayOf(0, 0, 0, 0)
+    }
+
+    /** CMD_SET_STEP_LENGTH (84): stride length in cm (40..110). */
+    fun stepLengthPayload(cm: Int): ByteArray = byteArrayOf(cm.coerceIn(40, 110).toByte())
+
+    /** CMD_SET_QUICK_VIEW_TIME (114): restrict raise-to-wake to 07:00-22:00 when nightOff=true. */
+    fun quickViewTimePayload(nightOff: Boolean): ByteArray = if (nightOff) {
+        byteArrayOf(7, 0, 22, 0)
+    } else {
+        byteArrayOf(0, 0, 23, 59)
     }
 
     data class SleepSummary(
