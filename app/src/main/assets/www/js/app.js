@@ -774,7 +774,14 @@
       });
     });
 
-    const filtered = Store.EXERCISE_LIBRARY.filter((ex) => activeLibraryFilter === 'all' || ex.group === activeLibraryFilter);
+    const searchRaw = $('exerciseSearchInput') ? $('exerciseSearchInput').value.trim() : '';
+    const normVi = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+    const qNorm = normVi(searchRaw);
+    const filtered = Store.EXERCISE_LIBRARY.filter((ex) => {
+      if (activeLibraryFilter !== 'all' && ex.group !== activeLibraryFilter) return false;
+      if (!qNorm) return true;
+      return normVi(ex.name).includes(qNorm) || normVi(ex.tip || '').includes(qNorm);
+    });
     const listEl = $('libraryPickerList');
     listEl.innerHTML = filtered.map((ex) => {
       const gm = Store.GROUP_META[ex.group];
@@ -995,6 +1002,7 @@
     }
 
     playBeep(820, 140);
+    if (Watch.vibratePhone) Watch.vibratePhone(65);
     speakVi(ex.name + ', hiệp ' + player.setIndex + ', ' + (ex.type === 'time' ? ex.target + ' giây' : ex.target + ' lần'));
     pushCurrentStepToWatch();
     if (tempoEnabled) startTempoPacer();
@@ -1033,6 +1041,7 @@
     player.totalPhaseSec = adjustedRest;
     player.remainingSec = adjustedRest;
     playBeep(500, 160);
+    if (Watch.vibratePhone) Watch.vibratePhone(65);
     speakVi('Nghỉ ' + adjustedRest + ' giây');
     pushCurrentStepToWatch();
 
@@ -1090,6 +1099,7 @@
     const minDone = Math.max(1, Math.round(player.elapsedSec / 60) || stats.totalMin);
     const kcalEst = Math.round(stats.totalKcal * Math.min(1.2, Math.max(0.4, minDone / Math.max(1, stats.totalMin))));
     playBeep(980, 220);
+    if (Watch.vibratePhone) Watch.vibratePhone(150);
     speakVi('Chúc mừng bạn đã hoàn thành buổi tập hôm nay!');
     $('rpeSummaryStats').innerHTML =
       '<strong>' + escapeHtml(day.title) + '</strong><br/>' +
@@ -1273,6 +1283,9 @@
     if (mood === 'great') score += 8;
     else if (mood === 'tired') score -= 12;
     else if (mood === 'sore') score -= 15;
+
+    if (ws.stressLevel > 70) score -= 10;
+    else if (ws.stressLevel > 0 && ws.stressLevel <= 35) score += 5;
 
     return Math.max(20, Math.min(100, Math.round(score)));
   }
@@ -2778,6 +2791,15 @@
       $('gpsWalkToggle').checked = Boolean(ws.gpsWalkEnabled);
     }
     renderWalkRouteSvg($('walkRouteSvg'), ws.walkRoute || []);
+    if ($('sensorStressVal')) {
+      $('sensorStressVal').textContent = ws.stressLevel > 0 ? (ws.stressLevel + '/100') : '--';
+    }
+    if ($('sensorStressSub')) {
+      if (ws.stressLevel > 65) $('sensorStressSub').textContent = 'Căng thẳng cao — nên mở Hít thở 4-7-8';
+      else if (ws.stressLevel >= 40) $('sensorStressSub').textContent = 'Mức căng thẳng bình thường';
+      else if (ws.stressLevel > 0) $('sensorStressSub').textContent = 'Thư giãn tốt • Hồi phục tối ưu';
+      else $('sensorStressSub').textContent = 'Bấm Đọc Stress để kéo dữ liệu từ chip FB058';
+    }
     if ($('antiLostToggle')) $('antiLostToggle').checked = Boolean(ws.antiLostEnabled);
     if ($('powerSavingToggle')) $('powerSavingToggle').checked = Boolean(ws.powerSavingEnabled);
     if ($('dominantHandSelect')) $('dominantHandSelect').value = ws.rightHandMode ? 'right' : 'left';
@@ -2810,10 +2832,9 @@
         );
       }).join('');
     }
-    const wsSportsEl = $('watchSportsList');
-    if (wsSportsEl) {
+    if ($('watchSportsList')) {
       const sports = Array.isArray(ws.watchSports) ? ws.watchSports.slice(0, 6) : [];
-      wsSportsEl.innerHTML = sports.length
+      $('watchSportsList').innerHTML = sports.length
         ? sports.map((sp) => {
           const min = Math.max(1, Math.round((Number(sp.durationSec) || 0) / 60));
           const hrPart = sp.avgHr ? (' • ♥' + sp.avgHr) : '';
@@ -3609,7 +3630,7 @@
       try {
         const bundle = {
           app: 'GOOJODOQ AI Fit',
-          version: '3.4.0',
+          version: '3.5.0',
           exportedAt: new Date().toISOString(),
           workoutState: Store.getState(),
           hrHistory: loadMetricHistory(HR_HIST_KEY),
@@ -3855,6 +3876,7 @@
           screenTitle: 'Gọi ' + phone,
           kind: 'upgrade'
         });
+        if (Watch.vibratePhone) Watch.vibratePhone(120);
         if (Watch.dialEmergency) Watch.dialEmergency(phone);
         showToast('🆘 Đã báo SOS lên FB058 & mở quay số ' + phone + '!');
       });
@@ -4052,6 +4074,7 @@
         if (activeRepsLeft <= 0) activeRepsLeft = Number(ex.target) || 1;
         activeRepsLeft -= 1;
         playBeep(680, 55);
+        if (Watch.vibratePhone) Watch.vibratePhone(25);
         if (activeRepsLeft <= 0) {
           advanceAfterSet();
         } else {
@@ -4077,6 +4100,101 @@
       $('queryWatchSportsBtn').addEventListener('click', () => {
         const res = Watch.queryWatchSports();
         showToast(res.message);
+      });
+    }
+
+    // v3.5.0 — Stress Sync, Instant Exercise Search, Smart Meal Presets & Speak/Copy Plan
+    if ($('syncStressBtn')) {
+      $('syncStressBtn').addEventListener('click', () => {
+        const res = Watch.syncStress ? Watch.syncStress() : { message: 'Cần app Android APK.' };
+        showToast(res.message);
+      });
+    }
+    if ($('exerciseSearchInput')) {
+      $('exerciseSearchInput').addEventListener('input', renderLibraryPicker);
+    }
+    const applyMealDayPreset = (kind) => {
+      const presets = {
+        cut: {
+          label: 'Siết mỡ',
+          items: [
+            { name: 'Sáng: 2 trứng + yến mạch', kcal: 380, protein: 24 },
+            { name: 'Trưa: Cơm gạo lứt + 180g ức gà + rau', kcal: 620, protein: 52 },
+            { name: 'Tối: Cá hấp + rau luộc + 1 hộp sữa chua', kcal: 550, protein: 49 }
+          ]
+        },
+        recomp: {
+          label: 'Tăng cơ',
+          items: [
+            { name: 'Sáng: Phở bò ít béo + 1 trứng', kcal: 560, protein: 34 },
+            { name: 'Trưa: Cơm + 200g bò/gà + rau', kcal: 780, protein: 58 },
+            { name: 'Tối: Cá/ức gà + khoai lang + Whey', kcal: 610, protein: 53 }
+          ]
+        },
+        light: {
+          label: 'Ăn nhẹ',
+          items: [
+            { name: 'Sáng: Sữa chua Hy Lạp + chuối', kcal: 280, protein: 18 },
+            { name: 'Trưa: Salad ức gà 150g + bún gạo lứt', kcal: 520, protein: 42 },
+            { name: 'Tối: Đậu phụ + 2 trứng + rau luộc', kcal: 550, protein: 40 }
+          ]
+        }
+      };
+      const p = presets[kind];
+      if (!p) return;
+      const list = getTodayMeals();
+      const now = Date.now();
+      p.items.forEach((it) => list.push({ name: it.name, kcal: it.kcal, protein: it.protein, t: now }));
+      saveTodayMeals(list);
+      renderDailyMeals();
+      renderReadinessCard();
+      if (Watch.vibratePhone) Watch.vibratePhone(35);
+      showToast('🥗 Đã thêm mẫu thực đơn ' + p.label + ' (3 bữa)!');
+    };
+    if ($('mealPresetCutBtn')) $('mealPresetCutBtn').addEventListener('click', () => applyMealDayPreset('cut'));
+    if ($('mealPresetRecompBtn')) $('mealPresetRecompBtn').addEventListener('click', () => applyMealDayPreset('recomp'));
+    if ($('mealPresetLightBtn')) $('mealPresetLightBtn').addEventListener('click', () => applyMealDayPreset('light'));
+    if ($('speakDayPlanBtn')) {
+      $('speakDayPlanBtn').addEventListener('click', () => {
+        const st = Store.getState();
+        const day = st.weekPlan[st.selectedDayIndex] || st.weekPlan[0];
+        if (!day) return;
+        const names = day.exercises.slice(0, 6).map((x) => x.name).join(', ');
+        const msg = 'Hôm nay ' + day.shortLabel + ', ' + day.title + ', gồm ' + day.exercises.length + ' bài: ' + names;
+        if (!st.profile.voiceEnabled) {
+          Store.updateProfile({ voiceEnabled: true });
+          renderWorkoutTab();
+        }
+        speakVi(msg);
+        showToast('🔊 Đang đọc lịch tập ' + day.shortLabel + '!');
+      });
+    }
+    if ($('copyDayPlanBtn')) {
+      $('copyDayPlanBtn').addEventListener('click', async () => {
+        const st = Store.getState();
+        const day = st.weekPlan[st.selectedDayIndex] || st.weekPlan[0];
+        if (!day) return;
+        const lines = ['📅 GOOJODOQ AI Fit — ' + day.shortLabel + ': ' + day.title];
+        day.exercises.forEach((x, i) => {
+          lines.push((i + 1) + '. ' + x.name + ' (' + x.sets + '×' + Store.formatTarget(x) + ' • nghỉ ' + x.restSec + 's)');
+        });
+        const text = lines.join('\n');
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+          }
+          if (Watch.vibratePhone) Watch.vibratePhone(30);
+          showToast('📋 Đã sao chép giáo án ' + day.shortLabel + '!');
+        } catch (e) {
+          showToast('Không thể sao chép tự động.');
+        }
       });
     }
     if (Watch.onShortcut) {

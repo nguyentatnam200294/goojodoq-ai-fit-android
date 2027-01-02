@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -11,6 +12,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.text.TextUtils
@@ -776,6 +780,34 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         @JavascriptInterface
         fun queryWatchSports() {
             WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_QUERY_WATCH_SPORTS)
+        }
+
+        @JavascriptInterface
+        fun syncStress() {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SYNC_STRESS)
+        }
+
+        @JavascriptInterface
+        fun vibratePhone(ms: Int) {
+            val dur = ms.coerceIn(10, 400).toLong()
+            try {
+                val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                }
+                if (vib != null && vib.hasVibrator()) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        vib.vibrate(VibrationEffect.createOneShot(dur, VibrationEffect.DEFAULT_AMPLITUDE))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        vib.vibrate(dur)
+                    }
+                }
+            } catch (_: Exception) {
+                // ignore haptic error
+            }
         }
 
         @JavascriptInterface

@@ -67,6 +67,7 @@ object MoyoungProtocol {
     const val CMD_ADVANCED_QUERY = 185 // 0xB9
 
     const val ARG_ADVANCED_SET_ALARM = 0x05
+    const val ARG_ADVANCED_STRESS_PACKET = 0x11
     const val ARG_ALARM_SET = 0x00
 
     // Weather condition IDs (MoyoungConstants)
@@ -320,6 +321,13 @@ object MoyoungProtocol {
             alarmLegacyPayload(slotId, enabled, hour, minute, repeatMask)
     }
 
+    /** CMD_ADVANCED_QUERY (0xB9): request daily Stress readings (0=today, 1=yesterday). */
+    fun stressSyncPayload(daysAgo: Int = 0): ByteArray = byteArrayOf(
+        ARG_ADVANCED_STRESS_PACKET.toByte(),
+        0x03,
+        daysAgo.coerceIn(0, 1).toByte()
+    )
+
     /** CMD_FIND_MY_PHONE (98) outgoing stop payload. */
     fun findPhoneStopPayload(): ByteArray = byteArrayOf(0xFF.toByte())
 
@@ -528,6 +536,7 @@ object MoyoungProtocol {
         data class YesterdaySteps(val steps: Int, val distanceM: Int, val calories: Int) : WatchEvent()
         data class WatchFaceChanged(val slot: Int) : WatchEvent()
         data class WatchSportsData(val records: List<WatchSportRecord>) : WatchEvent()
+        data class StressData(val latest: Int, val samples: List<Int>) : WatchEvent()
         data class RawFrame(val cmd: Int, val payload: ByteArray) : WatchEvent()
     }
 
@@ -614,6 +623,30 @@ object MoyoungProtocol {
             }
             CMD_QUERY_MOVEMENT_HEART_RATE -> {
                 WatchEvent.WatchSportsData(parseWatchSportsPayload(payload))
+            }
+            CMD_ADVANCED_QUERY -> {
+                if (payload.size >= 3 && (payload[0].toInt() and 0xFF) == ARG_ADVANCED_STRESS_PACKET) {
+                    val sub = payload[1].toInt() and 0xFF
+                    when (sub) {
+                        0x00 -> {
+                            val v = payload[2].toInt() and 0xFF
+                            if (v in 1..100) WatchEvent.StressData(v, listOf(v))
+                            else WatchEvent.RawFrame(cmd, payload)
+                        }
+                        0x03 -> {
+                            val samples = mutableListOf<Int>()
+                            for (i in 3 until payload.size) {
+                                val v = payload[i].toInt() and 0xFF
+                                if (v in 1..100) samples.add(v)
+                            }
+                            if (samples.isNotEmpty()) WatchEvent.StressData(samples.last(), samples)
+                            else WatchEvent.RawFrame(cmd, payload)
+                        }
+                        else -> WatchEvent.RawFrame(cmd, payload)
+                    }
+                } else {
+                    WatchEvent.RawFrame(cmd, payload)
+                }
             }
             else -> WatchEvent.RawFrame(cmd, payload)
         }

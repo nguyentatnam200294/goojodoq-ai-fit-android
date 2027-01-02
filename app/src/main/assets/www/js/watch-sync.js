@@ -88,6 +88,8 @@
     quickViewNightOff: true,
     stepLengthCm: 70,
     watchSports: [],
+    stressLevel: 0,
+    stressSamples: [],
     scannedDevices: [],
     listeners: new Set(),
     logListeners: new Set()
@@ -221,6 +223,13 @@
           if (Array.isArray(parsedSports)) state.watchSports = parsedSports;
         } catch (e) { /* ignore */ }
       }
+      state.stressLevel = Number(s.stressLevel) || 0;
+      if (s.stressSamplesJson) {
+        try {
+          const parsedStress = JSON.parse(s.stressSamplesJson);
+          if (Array.isArray(parsedStress)) state.stressSamples = parsedStress;
+        } catch (e) { /* ignore */ }
+      }
       state.scannedDevices = Array.isArray(s.scannedDevices) ? s.scannedDevices : [];
       emit();
     } catch (e) {
@@ -323,6 +332,8 @@
       quickViewNightOff: state.quickViewNightOff,
       stepLengthCm: state.stepLengthCm,
       watchSports: state.watchSports,
+      stressLevel: state.stressLevel,
+      stressSamples: state.stressSamples,
       scannedDevices: state.scannedDevices,
       isSecure: true,
       supportsBle: hasNative(),
@@ -640,6 +651,21 @@
     return { ok: true, message: 'Đang kéo buổi thể thao từ đồng hồ FB058 (CMD 55)...' };
   }
 
+  function syncStress() {
+    if (!hasNative()) return { ok: false, message: 'Cần app Android APK.' };
+    global.AndroidWatch.syncStress();
+    return { ok: true, message: '🧠 Đang đọc mức căng thẳng (Stress) từ FB058...' };
+  }
+
+  function vibratePhone(ms) {
+    const dur = Math.max(10, Math.min(400, Number(ms) || 30));
+    if (hasNative()) {
+      global.AndroidWatch.vibratePhone(dur);
+    } else if (global.navigator && global.navigator.vibrate) {
+      try { global.navigator.vibrate(dur); } catch (e) { /* ignore */ }
+    }
+  }
+
   const shortcutListeners = new Set();
   global.onNativeShortcut = function (action) {
     shortcutListeners.forEach((fn) => { try { fn(String(action || '')); } catch (e) { /* ignore */ } });
@@ -765,7 +791,7 @@
 
   function getAppVersionName() {
     if (hasNative()) return global.AndroidWatch.getAppVersionName();
-    return '3.4.0';
+    return '3.5.0';
   }
 
   function checkApkUpdate() {
@@ -869,6 +895,8 @@
     setTime24h: setTime24h,
     setWatchFaceSlot: setWatchFaceSlot,
     queryWatchSports: queryWatchSports,
+    syncStress: syncStress,
+    vibratePhone: vibratePhone,
     onShortcut: onShortcut,
     setKeepScreenOn: setKeepScreenOn,
     onVoiceResult: onVoiceResult,

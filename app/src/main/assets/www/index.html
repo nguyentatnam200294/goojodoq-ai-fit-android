@@ -208,6 +208,8 @@
             <button id="openWatchFaceBtn" class="btn btn-ai btn-sm" type="button">🖼 Mặt đồng hồ</button>
             <button id="openAddExerciseBtn" class="btn btn-outline btn-sm" type="button">+ Thêm bài</button>
             <button id="openWarmupBtn" class="btn btn-outline btn-sm" type="button">🤸 Khởi động</button>
+            <button id="speakDayPlanBtn" class="btn btn-ghost btn-sm" type="button" title="Đọc giáo án hôm nay bằng giọng nói">🔊 Nghe lịch</button>
+            <button id="copyDayPlanBtn" class="btn btn-ghost btn-sm" type="button" title="Sao chép giáo án hôm nay">📋 Copy lịch</button>
           </div>
         </div>
 
@@ -316,6 +318,11 @@
             <button class="prompt-chip" type="button" data-meal-name="Whey / Sữa đạm" data-meal-kcal="130" data-meal-pro="24">🥛 Whey</button>
             <button class="prompt-chip" type="button" data-meal-name="Rau &amp; trái cây" data-meal-kcal="80" data-meal-pro="2">🥗 Rau / Quả</button>
             <button class="prompt-chip" type="button" data-meal-name="Phở / Bún" data-meal-kcal="450" data-meal-pro="25">🍜 Phở / Bún</button>
+          </div>
+          <div class="meal-presets-row">
+            <button id="mealPresetCutBtn" class="btn btn-outline btn-xs" type="button">🥗 Mẫu Siết mỡ (~1550)</button>
+            <button id="mealPresetRecompBtn" class="btn btn-outline btn-xs" type="button">💪 Mẫu Tăng cơ (~1950)</button>
+            <button id="mealPresetLightBtn" class="btn btn-ghost btn-xs" type="button">🌿 Ăn nhẹ (~1350)</button>
           </div>
           <div class="meal-custom-row">
             <input id="mealNameInput" type="text" placeholder="Tên món ăn..." />
@@ -668,6 +675,13 @@
                 <option value="190">190</option>
               </select>
             </label>
+          </div>
+          <div class="stress-bar-row">
+            <div class="stress-info">
+              <span>🧠 Căng thẳng (Stress): <strong id="sensorStressVal">--</strong></span>
+              <small id="sensorStressSub">Bấm Đọc Stress để kéo dữ liệu từ chip FB058</small>
+            </div>
+            <button id="syncStressBtn" class="btn btn-outline btn-xs" type="button">↻ Đọc Stress</button>
           </div>
         </div>
 
@@ -1110,7 +1124,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <span class="version-badge" id="appVersionLabel">v3.4.0 Native</span>
+            <span class="version-badge" id="appVersionLabel">v3.5.0 Native</span>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>
@@ -1200,6 +1214,7 @@
           <button id="createCustomExBtn" class="btn btn-primary btn-xs" type="button">+ Thêm bài riêng</button>
         </div>
       </div>
+      <input id="exerciseSearchInput" class="search-ex-input" type="search" placeholder="🔍 Tìm nhanh bài tập (vd: hít đất, plank, squat, bụng...)" autocomplete="off" />
       <div class="filter-row" id="libraryFilterRow"></div>
       <div id="libraryPickerList" class="picker-list"></div>
     </div>

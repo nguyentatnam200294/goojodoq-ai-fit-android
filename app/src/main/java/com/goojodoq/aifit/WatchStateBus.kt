@@ -118,6 +118,8 @@ object WatchStateBus {
     var quickViewNightOff: Boolean = true
     var stepLengthCm: Int = 70
     var watchSportsJson: String = "[]"
+    var stressLevel: Int = 0
+    var stressSamplesJson: String = "[]"
 
     private val scannedMap = LinkedHashMap<String, ScannedDevice>()
     private val logs = ArrayDeque<LogItem>()
@@ -233,6 +235,8 @@ object WatchStateBus {
             root.put("quickViewNightOff", quickViewNightOff)
             root.put("stepLengthCm", stepLengthCm)
             root.put("watchSportsJson", watchSportsJson)
+            root.put("stressLevel", stressLevel)
+            root.put("stressSamplesJson", stressSamplesJson)
 
             val devArr = JSONArray()
             scannedMap.values.sortedByDescending { it.rssi }.take(20).forEach { d ->

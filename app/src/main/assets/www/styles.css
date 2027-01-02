@@ -2936,3 +2936,54 @@ button, input, select {
 #timerRingWrap.rep-tap:active {
   transform: scale(0.96);
 }
+
+/* v3.5.0 — Smart Meal Presets, Hardware Stress & Exercise Search */
+.meal-presets-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.stress-bar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(139, 92, 246, 0.1);
+  border: 1px solid rgba(139, 92, 246, 0.28);
+}
+
+.stress-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 0.76rem;
+}
+
+.stress-info strong {
+  color: #c4b5fd;
+}
+
+.stress-info small {
+  font-size: 0.66rem;
+  color: var(--muted);
+}
+
+.search-ex-input {
+  width: 100%;
+  background: var(--card-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 9px 12px;
+  font-size: 0.82rem;
+  margin-bottom: 8px;
+  outline: none;
+}
+
+.search-ex-input:focus {
+  border-color: var(--teal-bright);
+}

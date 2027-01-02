@@ -1,6 +1,6 @@
 {
-  "appVersion": "3.4.0",
-  "buildTime": "2027-01-02T08:40:00+07:00",
-  "title": "GOOJODOQ AI Fit v3.4 — Android Shortcuts, Watch Sports Sync & Tap-to-Rep",
-  "notes": "Lối tắt nhấn giữ icon app Android (Tập ngay / Đo tim / HLV AI), Kéo buổi thể thao ghi trên FB058 (CMD 55), Chạm vòng đếm lùi số lần tập (Tap-to-Rep), Tính % mỡ cơ thể & Tỷ lệ Eo/Cao (WHtR) & Nhật ký buổi tập gần đây (có xóa)."
+  "appVersion": "3.5.0",
+  "buildTime": "2027-01-02T08:48:00+07:00",
+  "title": "GOOJODOQ AI Fit v3.5 — Stress Monitor, Smart Macros & Haptic Polish",
+  "notes": "Đọc mức Căng thẳng (Stress) phần cứng từ FB058 (CMD 0xB9/0x11), Tìm kiếm bài tập tiếng Việt tức thì, 3 Mẫu thực đơn cả ngày 1 chạm (Siết mỡ/Tăng cơ/Ăn nhẹ), Rung phản hồi xúc giác (Haptics) & Nghe / Copy giáo án hôm nay."
 }
