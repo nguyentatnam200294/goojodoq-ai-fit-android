@@ -199,6 +199,7 @@
             <button id="pushDayToWatchBtn" class="btn btn-ghost btn-sm" type="button">📡 Đẩy lên FB058</button>
             <button id="openWatchFaceBtn" class="btn btn-ai btn-sm" type="button">🖼 Mặt đồng hồ</button>
             <button id="openAddExerciseBtn" class="btn btn-outline btn-sm" type="button">+ Thêm bài</button>
+            <button id="openWarmupBtn" class="btn btn-outline btn-sm" type="button">🤸 Khởi động</button>
           </div>
         </div>
 
@@ -417,6 +418,8 @@
             <button id="nextStepBtn" class="btn btn-ghost" type="button">Bỏ qua ⏭</button>
           </div>
           <div class="player-sub-controls">
+            <button id="restMinusBtn" class="btn btn-ghost btn-sm hidden" type="button">-15s nghỉ</button>
+            <button id="restPlusBtn" class="btn btn-ghost btn-sm hidden" type="button">+15s nghỉ</button>
             <button id="pauseResumeBtn" class="btn btn-outline btn-sm hidden" type="button">⏸ Tạm dừng</button>
             <button id="finishWorkoutBtn" class="btn btn-outline btn-sm" type="button">✓ Kết thúc buổi tập</button>
           </div>
@@ -939,6 +942,37 @@
               <option value="right">Tay phải</option>
             </select>
           </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-name">✋ Lắc cổ tay sáng màn (FB058)</div>
+              <div class="setting-sub">Gửi lệnh phần cứng CMD 24 bật/tắt Quick View</div>
+            </div>
+            <label class="switch">
+              <input id="quickViewToggle" type="checkbox" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-name">🕒 Định dạng đồng hồ FB058</div>
+              <div class="setting-sub">Đồng bộ thẳng vào chip (CMD 23)</div>
+            </div>
+            <select id="time24hSelect" class="time-input">
+              <option value="24" selected>24 giờ</option>
+              <option value="12">12 giờ (AM/PM)</option>
+            </select>
+          </div>
+          <div class="setting-col" style="border-top:1px solid var(--border); padding-top:10px; margin-top:6px;">
+            <div class="setting-name">⌚ Đổi mặt đồng hồ trên chip FB058</div>
+            <div class="setting-sub">Chuyển nhanh 1 trong 5 mặt đồng hồ có sẵn (CMD 25)</div>
+            <div id="watchFaceSlotsRow" class="face-slot-row">
+              <button class="face-slot-btn active" type="button" data-face-slot="1">Mặt 1</button>
+              <button class="face-slot-btn" type="button" data-face-slot="2">Mặt 2</button>
+              <button class="face-slot-btn" type="button" data-face-slot="3">Mặt 3</button>
+              <button class="face-slot-btn" type="button" data-face-slot="4">Mặt 4</button>
+              <button class="face-slot-btn" type="button" data-face-slot="5">Mặt 5</button>
+            </div>
+          </div>
         </div>
 
         <!-- Smart Settings -->
@@ -1018,7 +1052,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <span class="version-badge" id="appVersionLabel">v3.0.0 Native</span>
+            <span class="version-badge" id="appVersionLabel">v3.1.0 Native</span>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>
@@ -1250,6 +1284,32 @@
       </div>
       <div id="breathHrText" class="setting-sub" style="text-align:center; margin:8px 0;">♥ Nhịp tim FB058: -- BPM</div>
       <button id="breathToggleBtn" class="btn btn-primary btn-sm" style="width:100%;" type="button">▶ Bắt đầu thở</button>
+    </div>
+  </div>
+
+  <!-- Modal: 3-Minute Guided Warm-Up & Cool-Down Stretch -->
+  <div id="warmupModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-compact">
+      <div class="modal-head">
+        <h3>🤸 Khởi động &amp; Giãn cơ (3 phút)</h3>
+        <button class="modal-close" type="button" data-close-modal="warmupModal">×</button>
+      </div>
+      <div class="warmup-tabs">
+        <button id="warmupModeBtn" class="warmup-tab active" type="button">🔥 Khởi động trước tập</button>
+        <button id="cooldownModeBtn" class="warmup-tab" type="button">🧘 Giãn cơ sau tập</button>
+      </div>
+      <div class="warmup-stage">
+        <div id="warmupStepProgress" class="setting-sub">Động tác 1 / 5</div>
+        <div id="warmupTimerVal" class="warmup-timer">00:30</div>
+        <div id="warmupStepTitle" class="nav-instr">Xoay khớp cổ tay &amp; vai</div>
+        <div id="warmupStepTip" class="nav-sub">Xoay chậm cả 2 chiều để làm nóng khớp trước khi tập.</div>
+      </div>
+      <div class="wf-actions-row" style="margin-top:10px;">
+        <button id="warmupStartBtn" class="btn btn-primary btn-sm" type="button">▶ Bắt đầu</button>
+        <button id="warmupNextBtn" class="btn btn-outline btn-sm" type="button">⏭ Tiếp</button>
+        <button id="warmupResetBtn" class="btn btn-ghost btn-sm" type="button">↺ Làm lại</button>
+      </div>
+      <div id="warmupStepsList" class="warmup-list"></div>
     </div>
   </div>
 

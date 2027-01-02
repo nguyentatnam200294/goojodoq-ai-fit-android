@@ -86,6 +86,9 @@
     if (id === 'breathingModal' && typeof stopBreathingSession === 'function') {
       stopBreathingSession();
     }
+    if (id === 'warmupModal' && typeof stopWarmupRunner === 'function') {
+      stopWarmupRunner();
+    }
   }
 
   // ==================== AUDIO & VOICE COACH ====================
@@ -873,7 +876,11 @@
       $('primaryActionBtn').textContent = '⏭ Vào hiệp ngay';
       $('pauseResumeBtn').classList.remove('hidden');
       $('pauseResumeBtn').textContent = player.paused ? '▶ Tiếp tục' : '⏸ Tạm dừng';
+      if ($('restMinusBtn')) $('restMinusBtn').classList.remove('hidden');
+      if ($('restPlusBtn')) $('restPlusBtn').classList.remove('hidden');
     } else {
+      if ($('restMinusBtn')) $('restMinusBtn').classList.add('hidden');
+      if ($('restPlusBtn')) $('restPlusBtn').classList.add('hidden');
       $('playerPhaseBadge').textContent = player.phase === 'idle' ? 'SẴN SÀNG' : 'ĐANG TẬP';
       $('playerExName').textContent = ex.name;
       $('playerSetBadge').textContent = 'Hiệp ' + player.setIndex + ' / ' + ex.sets;
@@ -971,6 +978,7 @@
     speakVi(ex.name + ', hiệp ' + player.setIndex + ', ' + (ex.type === 'time' ? ex.target + ' giây' : ex.target + ' lần'));
     pushCurrentStepToWatch();
     if (tempoEnabled) startTempoPacer();
+    updateScreenWakeLock();
 
     if (ex.type === 'time') {
       player.totalPhaseSec = ex.target;
@@ -993,6 +1001,7 @@
   function startRestPhase(restSec) {
     clearInterval(player.timerId);
     stopTempoPacer();
+    updateScreenWakeLock();
     const wsRest = Watch.getStatus();
     let adjustedRest = restSec;
     if (wsRest.heartRate && wsRest.heartRate > 165) {
@@ -1055,6 +1064,7 @@
   function openWorkoutCompleteModal() {
     clearPlayerTimers();
     stopTempoPacer();
+    updateScreenWakeLock();
     const day = getActiveDay();
     const stats = Store.estimateDayStats(day);
     const minDone = Math.max(1, Math.round(player.elapsedSec / 60) || stats.totalMin);
@@ -1374,6 +1384,132 @@
     }, 1000);
   }
 
+  // ==================== v3.1.0: WAKE LOCK & WARM-UP / COOL-DOWN RUNNER ====================
+  const WARMUP_DRILLS = [
+    { name: 'Xoay khớp cổ tay & vai', sec: 30, tip: 'Xoay chậm đều cả hai chiều, thả lỏng vai.' },
+    { name: 'Xoay hông & mở khớp háng', sec: 30, tip: 'Vẽ vòng tròn rộng bằng hông, giữ lưng thẳng.' },
+    { name: 'Gập gối nâng cao tại chỗ', sec: 30, tip: 'Đánh tay nhẹ nhàng để tăng nhiệt cơ thể.' },
+    { name: 'Chạm mũi chân xen kẽ', sec: 30, tip: 'Siết nhẹ bụng, xoay thân trên chạm mũi chân.' },
+    { name: 'Jumping Jack nhẹ nhàng', sec: 30, tip: 'Nhịp vừa phải, tiếp đất êm bằng mũi chân.' }
+  ];
+
+  const COOLDOWN_DRILLS = [
+    { name: 'Giãn cơ vai & tay sau', sec: 30, tip: 'Kéo nhẹ khuỷu tay qua ngực, hít thở sâu.' },
+    { name: 'Giãn cơ ngực & mở lồng ngực', sec: 30, tip: 'Đan tay sau lưng, đẩy nhẹ ngực về phía trước.' },
+    { name: 'Giãn cơ đùi trước', sec: 30, tip: 'Đứng 1 chân, kéo gót về gần mông (mỗi bên 15s).' },
+    { name: 'Giãn cơ đùi sau & lưng dưới', sec: 30, tip: 'Gập người thả lỏng, để trọng lực kéo giãn nhẹ.' },
+    { name: 'Thở sâu phục hồi nhịp tim', sec: 30, tip: 'Hít sâu mũi 4s, thở ra miệng chậm 6s.' }
+  ];
+
+  const warmupState = { mode: 'warmup', idx: 0, remainSec: 30, running: false, timerId: null };
+
+  function updateScreenWakeLock() {
+    if (!Watch.setKeepScreenOn) return;
+    const active = Boolean(
+      (player && player.phase !== 'idle' && !player.paused) ||
+      (typeof hiitState !== 'undefined' && hiitState.running) ||
+      (typeof breathState !== 'undefined' && breathState.running) ||
+      warmupState.running
+    );
+    Watch.setKeepScreenOn(active);
+  }
+
+  function getWarmupList() {
+    return warmupState.mode === 'cooldown' ? COOLDOWN_DRILLS : WARMUP_DRILLS;
+  }
+
+  function renderWarmupModal() {
+    const list = getWarmupList();
+    const cur = list[warmupState.idx] || list[0];
+    if ($('warmupModeBtn')) $('warmupModeBtn').classList.toggle('active', warmupState.mode === 'warmup');
+    if ($('cooldownModeBtn')) $('cooldownModeBtn').classList.toggle('active', warmupState.mode === 'cooldown');
+    if ($('warmupStepProgress')) $('warmupStepProgress').textContent = 'Động tác ' + (warmupState.idx + 1) + ' / ' + list.length;
+    if ($('warmupTimerVal')) $('warmupTimerVal').textContent = formatClock(warmupState.remainSec);
+    if ($('warmupStepTitle')) $('warmupStepTitle').textContent = cur.name;
+    if ($('warmupStepTip')) $('warmupStepTip').textContent = cur.tip;
+    if ($('warmupStartBtn')) $('warmupStartBtn').textContent = warmupState.running ? '⏸ Tạm dừng' : '▶ Bắt đầu';
+    if ($('warmupStepsList')) {
+      $('warmupStepsList').innerHTML = list.map((d, i) => (
+        '<div class="warmup-item' + (i === warmupState.idx ? ' active' : '') + '">' +
+          '<span>' + (i + 1) + '. ' + escapeHtml(d.name) + '</span>' +
+          '<span>' + d.sec + 's</span>' +
+        '</div>'
+      )).join('');
+    }
+  }
+
+  function stopWarmupRunner() {
+    warmupState.running = false;
+    if (warmupState.timerId) {
+      clearInterval(warmupState.timerId);
+      warmupState.timerId = null;
+    }
+    updateScreenWakeLock();
+    renderWarmupModal();
+  }
+
+  function announceWarmupStep() {
+    const list = getWarmupList();
+    const cur = list[warmupState.idx] || list[0];
+    playBeep(760, 100);
+    speakVi(cur.name);
+    Watch.pushToWatch({
+      title: (warmupState.mode === 'cooldown' ? '🧘 Giãn cơ' : '🤸 Khởi động') + ' ' + (warmupState.idx + 1) + '/' + list.length,
+      body: cur.name + ' (' + cur.sec + 's)\n' + cur.tip,
+      header: warmupState.mode === 'cooldown' ? 'GIÃN CƠ' : 'KHỞI ĐỘNG',
+      screenTitle: cur.name,
+      kind: 'workout'
+    });
+  }
+
+  function advanceWarmupStep() {
+    const list = getWarmupList();
+    if (warmupState.idx < list.length - 1) {
+      warmupState.idx += 1;
+      warmupState.remainSec = list[warmupState.idx].sec;
+      announceWarmupStep();
+      renderWarmupModal();
+    } else {
+      stopWarmupRunner();
+      warmupState.idx = 0;
+      warmupState.remainSec = list[0].sec;
+      playBeep(980, 220);
+      const msg = warmupState.mode === 'cooldown'
+        ? 'Hoàn thành giãn cơ phục hồi!'
+        : 'Khởi động xong — sẵn sàng vào buổi tập!';
+      speakVi(msg);
+      showToast('🎉 ' + msg);
+      renderWarmupModal();
+    }
+  }
+
+  function startWarmupRunner() {
+    if (warmupState.running) return;
+    warmupState.running = true;
+    announceWarmupStep();
+    updateScreenWakeLock();
+    warmupState.timerId = setInterval(() => {
+      if (!warmupState.running) return;
+      warmupState.remainSec -= 1;
+      if (warmupState.remainSec <= 3 && warmupState.remainSec > 0) playBeep(540, 70);
+      if (warmupState.remainSec <= 0) {
+        advanceWarmupStep();
+        return;
+      }
+      renderWarmupModal();
+    }, 1000);
+    renderWarmupModal();
+  }
+
+  function openWarmupModal(mode) {
+    stopWarmupRunner();
+    if (mode === 'cooldown' || mode === 'warmup') warmupState.mode = mode;
+    warmupState.idx = 0;
+    warmupState.remainSec = getWarmupList()[0].sec;
+    renderWarmupModal();
+    openModal('warmupModal');
+  }
+
   // ==================== DAILY WATER & ACHIEVEMENT BADGES (v2.7.0) ====================
   const WATER_LOG_KEY = 'goojodoq_daily_water_v1';
   const BADGES_UNLOCKED_KEY = 'goojodoq_badges_v1';
@@ -1608,6 +1744,7 @@
   function startHiit() {
     if (hiitState.running) return;
     hiitState.running = true;
+    updateScreenWakeLock();
     if (Watch.getStatus().bleConnected && Watch.setDynamicHr) Watch.setDynamicHr(true);
     playBeep(880, 160);
     speakVi('Bắt đầu HIIT, bùng nổ!');
@@ -1654,6 +1791,7 @@
     hiitState.running = false;
     clearInterval(hiitState.timerId);
     hiitState.timerId = null;
+    updateScreenWakeLock();
     renderHiit();
   }
 
@@ -1879,6 +2017,7 @@
   function startBreathingSession() {
     stopBreathingSession();
     breathState.running = true;
+    updateScreenWakeLock();
     breathState.stepIdx = 0;
     const steps = getBreathSteps();
     breathState.secLeft = steps[0].sec;
@@ -1912,6 +2051,7 @@
     breathState.running = false;
     clearInterval(breathState.timerId);
     breathState.timerId = null;
+    updateScreenWakeLock();
     if ($('breathCircle')) $('breathCircle').className = 'breath-circle';
     if ($('breathPhaseText')) $('breathPhaseText').textContent = 'Sẵn sàng';
     if ($('breathSecText')) $('breathSecText').textContent = '--';
@@ -2293,6 +2433,14 @@
     if ($('antiLostToggle')) $('antiLostToggle').checked = Boolean(ws.antiLostEnabled);
     if ($('powerSavingToggle')) $('powerSavingToggle').checked = Boolean(ws.powerSavingEnabled);
     if ($('dominantHandSelect')) $('dominantHandSelect').value = ws.rightHandMode ? 'right' : 'left';
+    if ($('quickViewToggle')) $('quickViewToggle').checked = Boolean(ws.quickViewEnabled);
+    if ($('time24hSelect')) $('time24hSelect').value = ws.time24h ? '24' : '12';
+    if ($('watchFaceSlotsRow')) {
+      const activeSlot = Number(ws.watchFaceSlot) || 1;
+      $('watchFaceSlotsRow').querySelectorAll('[data-face-slot]').forEach((btn) => {
+        btn.classList.toggle('active', Number(btn.dataset.faceSlot) === activeSlot);
+      });
+    }
     updateBreathHrLabel();
     if ($('startStopWalkBtn')) {
       $('startStopWalkBtn').textContent = ws.walkActive ? '⏹ Kết thúc & Tổng kết lên FB058' : '▶ Ghi đi bộ ngay';
@@ -2652,8 +2800,31 @@
 
     $('pauseResumeBtn').addEventListener('click', () => {
       player.paused = !player.paused;
+      updateScreenWakeLock();
       renderWorkoutTab();
     });
+    if ($('restMinusBtn')) {
+      $('restMinusBtn').addEventListener('click', () => {
+        if (player.phase !== 'rest') return;
+        player.remainingSec -= 15;
+        if (player.remainingSec <= 0) {
+          clearInterval(player.timerId);
+          moveToNextWorkStep();
+        } else {
+          renderWorkoutTab();
+          showToast('⏩ Đã giảm 15s nghỉ!');
+        }
+      });
+    }
+    if ($('restPlusBtn')) {
+      $('restPlusBtn').addEventListener('click', () => {
+        if (player.phase !== 'rest') return;
+        player.remainingSec += 15;
+        player.totalPhaseSec = Math.max(player.totalPhaseSec, player.remainingSec);
+        renderWorkoutTab();
+        showToast('⏳ Đã thêm +15s nghỉ!');
+      });
+    }
 
     $('prevStepBtn').addEventListener('click', () => {
       clearInterval(player.timerId);
@@ -3073,7 +3244,7 @@
       try {
         const bundle = {
           app: 'GOOJODOQ AI Fit',
-          version: '3.0.0',
+          version: '3.1.0',
           exportedAt: new Date().toISOString(),
           workoutState: Store.getState(),
           hrHistory: loadMetricHistory(HR_HIST_KEY),
@@ -3326,6 +3497,59 @@
         if ($('breathPatternSelect')) $('breathPatternSelect').value = '478';
         openBreathingModal();
         showToast('🌙 Đã bật Chế độ Đi ngủ: DND 23h-6h, tiết kiệm pin & hít thở 4-7-8!');
+      });
+    }
+
+    // v3.1.0 — FB058 Hardware Controls & 3-Minute Warm-Up / Cool-Down Modal
+    if ($('quickViewToggle')) {
+      $('quickViewToggle').addEventListener('change', (e) => {
+        if (Watch.setQuickViewEnabled) Watch.setQuickViewEnabled(e.target.checked);
+        showToast(e.target.checked ? '✋ Đã bật lắc cổ tay sáng màn trên FB058!' : '✋ Đã tắt lắc cổ tay sáng màn!');
+      });
+    }
+    if ($('time24hSelect')) {
+      $('time24hSelect').addEventListener('change', (e) => {
+        const is24 = e.target.value === '24';
+        if (Watch.setTime24h) Watch.setTime24h(is24);
+        showToast(is24 ? '🕒 Đã chuyển đồng hồ FB058 sang 24 giờ!' : '🕒 Đã chuyển đồng hồ FB058 sang 12 giờ (AM/PM)!');
+      });
+    }
+    if ($('watchFaceSlotsRow')) {
+      $('watchFaceSlotsRow').querySelectorAll('[data-face-slot]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const slot = Number(btn.dataset.faceSlot) || 1;
+          if (Watch.setWatchFaceSlot) Watch.setWatchFaceSlot(slot);
+          $('watchFaceSlotsRow').querySelectorAll('[data-face-slot]').forEach((b) => {
+            b.classList.toggle('active', Number(b.dataset.faceSlot) === slot);
+          });
+          showToast('⌚ Đã chuyển sang Mặt đồng hồ số ' + slot + ' trên FB058!');
+        });
+      });
+    }
+    if ($('openWarmupBtn')) {
+      $('openWarmupBtn').addEventListener('click', () => openWarmupModal('warmup'));
+    }
+    if ($('warmupModeBtn')) {
+      $('warmupModeBtn').addEventListener('click', () => openWarmupModal('warmup'));
+    }
+    if ($('cooldownModeBtn')) {
+      $('cooldownModeBtn').addEventListener('click', () => openWarmupModal('cooldown'));
+    }
+    if ($('warmupStartBtn')) {
+      $('warmupStartBtn').addEventListener('click', () => {
+        if (warmupState.running) stopWarmupRunner();
+        else startWarmupRunner();
+      });
+    }
+    if ($('warmupNextBtn')) {
+      $('warmupNextBtn').addEventListener('click', () => advanceWarmupStep());
+    }
+    if ($('warmupResetBtn')) {
+      $('warmupResetBtn').addEventListener('click', () => {
+        stopWarmupRunner();
+        warmupState.idx = 0;
+        warmupState.remainSec = getWarmupList()[0].sec;
+        renderWarmupModal();
       });
     }
 

@@ -112,6 +112,9 @@ object WatchStateBus {
     var walkRouteJson: String = "[]"
     var pastHrSamplesJson: String = "[]"
     var yesterdaySteps: Int = 0
+    var quickViewEnabled: Boolean = true
+    var time24h: Boolean = true
+    var watchFaceSlot: Int = 1
 
     private val scannedMap = LinkedHashMap<String, ScannedDevice>()
     private val logs = ArrayDeque<LogItem>()
@@ -221,6 +224,9 @@ object WatchStateBus {
             root.put("walkRouteJson", walkRouteJson)
             root.put("pastHrSamplesJson", pastHrSamplesJson)
             root.put("yesterdaySteps", yesterdaySteps)
+            root.put("quickViewEnabled", quickViewEnabled)
+            root.put("time24h", time24h)
+            root.put("watchFaceSlot", watchFaceSlot)
 
             val devArr = JSONArray()
             scannedMap.values.sortedByDescending { it.rssi }.take(20).forEach { d ->

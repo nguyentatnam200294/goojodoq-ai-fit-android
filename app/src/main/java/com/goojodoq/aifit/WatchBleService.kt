@@ -84,6 +84,9 @@ class WatchBleService : Service() {
         const val KEY_RIGHT_HAND = "right_hand"
         const val KEY_ANTI_LOST = "anti_lost"
         const val KEY_GPS_WALK = "gps_walk"
+        const val KEY_QUICK_VIEW = "quick_view"
+        const val KEY_TIME_24H = "time_24h"
+        const val KEY_WATCH_FACE_SLOT = "watch_face_slot"
         const val DEFAULT_MAC = "AF:57:10:EA:15:F3"
 
         const val ACTION_START = "com.goojodoq.aifit.START"
@@ -122,6 +125,11 @@ class WatchBleService : Service() {
         const val ACTION_SET_POWER_SAVING = "com.goojodoq.aifit.SET_POWER_SAVING"
         const val ACTION_SET_ANTI_LOST = "com.goojodoq.aifit.SET_ANTI_LOST"
         const val ACTION_SET_GPS_WALK = "com.goojodoq.aifit.SET_GPS_WALK"
+        const val ACTION_SET_QUICK_VIEW = "com.goojodoq.aifit.SET_QUICK_VIEW"
+        const val ACTION_SET_TIME_24H = "com.goojodoq.aifit.SET_TIME_24H"
+        const val ACTION_SET_WATCH_FACE_SLOT = "com.goojodoq.aifit.SET_WATCH_FACE_SLOT"
+        const val ACTION_SYNC_HW_DND = "com.goojodoq.aifit.SYNC_HW_DND"
+        const val ACTION_SYNC_HW_SEDENTARY = "com.goojodoq.aifit.SYNC_HW_SEDENTARY"
         const val ACTION_SYNC_ALL = "com.goojodoq.aifit.SYNC_ALL"
         const val ACTION_SEND_RAW = "com.goojodoq.aifit.SEND_RAW"
 
@@ -147,6 +155,9 @@ class WatchBleService : Service() {
         const val EXTRA_AGE = "age"
         const val EXTRA_FEMALE = "female"
         const val EXTRA_RIGHT_HAND = "right_hand"
+        const val EXTRA_SLOT = "slot"
+        const val EXTRA_START_HOUR = "start_hour"
+        const val EXTRA_END_HOUR = "end_hour"
         const val EXTRA_HEX = "hex"
 
         fun dispatch(context: Context, action: String, extras: (Intent.() -> Unit)? = null) {
@@ -631,6 +642,42 @@ class WatchBleService : Service() {
                 WatchStateBus.emitState()
                 WatchStateBus.addLog("ok", if (en) "Đã bật ghi bản đồ GPS & Pace khi đi bộ/chạy." else "Đã tắt ghi GPS.")
             }
+            ACTION_SET_QUICK_VIEW -> {
+                val en = intent.getBooleanExtra(EXTRA_ENABLED, true)
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(KEY_QUICK_VIEW, en).apply()
+                WatchStateBus.quickViewEnabled = en
+                WatchStateBus.emitState()
+                sendCommand(MoyoungProtocol.CMD_SET_QUICK_VIEW, MoyoungProtocol.quickViewPayload(en), "quick_view")
+                WatchStateBus.addLog("ok", if (en) "✋ Đã bật lắc cổ tay sáng màn trên FB058." else "✋ Đã tắt lắc cổ tay sáng màn trên FB058.")
+            }
+            ACTION_SET_TIME_24H -> {
+                val is24 = intent.getBooleanExtra(EXTRA_ENABLED, true)
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(KEY_TIME_24H, is24).apply()
+                WatchStateBus.time24h = is24
+                WatchStateBus.emitState()
+                sendCommand(MoyoungProtocol.CMD_SET_TIME_SYSTEM, MoyoungProtocol.timeSystemPayload(is24), "time_system")
+                WatchStateBus.addLog("ok", if (is24) "🕒 Đã chuyển đồng hồ FB058 sang định dạng 24 giờ." else "🕒 Đã chuyển đồng hồ FB058 sang định dạng 12 giờ (AM/PM).")
+            }
+            ACTION_SET_WATCH_FACE_SLOT -> {
+                val slot = intent.getIntExtra(EXTRA_SLOT, 1).coerceIn(1, 5)
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putInt(KEY_WATCH_FACE_SLOT, slot).apply()
+                WatchStateBus.watchFaceSlot = slot
+                WatchStateBus.emitState()
+                sendCommand(MoyoungProtocol.CMD_SET_DISPLAY_WATCH_FACE, MoyoungProtocol.watchFaceSlotPayload(slot), "watch_face_$slot")
+                WatchStateBus.addLog("ok", "⌚ Đã chuyển mặt đồng hồ phần cứng sang Mặt số $slot.")
+            }
+            ACTION_SYNC_HW_DND -> {
+                val en = intent.getBooleanExtra(EXTRA_ENABLED, true)
+                val s = intent.getIntExtra(EXTRA_START_HOUR, 23).coerceIn(0, 23)
+                val e = intent.getIntExtra(EXTRA_END_HOUR, 6).coerceIn(0, 23)
+                sendCommand(MoyoungProtocol.CMD_SET_DO_NOT_DISTURB_TIME, MoyoungProtocol.dndTimePayload(en, s, e), "hw_dnd")
+                WatchStateBus.addLog("ok", if (en) "🌙 Đã ghi lịch DND phần cứng (${s}h–${e}h) vào FB058." else "🌙 Đã tắt DND phần cứng trên FB058.")
+            }
+            ACTION_SYNC_HW_SEDENTARY -> {
+                val en = intent.getBooleanExtra(EXTRA_ENABLED, true)
+                sendCommand(MoyoungProtocol.CMD_SET_SEDENTARY_REMINDER, MoyoungProtocol.sedentaryReminderPayload(en), "hw_sedentary")
+                WatchStateBus.addLog("ok", if (en) "🪑 Đã bật nhắc chống ngồi lâu trên chip FB058." else "🪑 Đã tắt nhắc chống ngồi lâu trên chip FB058.")
+            }
             ACTION_SYNC_ALL -> {
                 if (!WatchStateBus.connected) {
                     WatchStateBus.addLog("warn", "Chưa kết nối FB058 — hãy kết nối BLE trước.")
@@ -653,6 +700,12 @@ class WatchBleService : Service() {
                         pastHrAccumulator.clear()
                         sendCommand(MoyoungProtocol.CMD_QUERY_PAST_HR_1, MoyoungProtocol.pastHrQueryPayload(0), "sync_all_hr0")
                     }, 1400L)
+                    handler.postDelayed({
+                        sendCommand(MoyoungProtocol.CMD_SET_QUICK_VIEW, MoyoungProtocol.quickViewPayload(WatchStateBus.quickViewEnabled), "sync_all_qv")
+                        sendCommand(MoyoungProtocol.CMD_SET_TIME_SYSTEM, MoyoungProtocol.timeSystemPayload(WatchStateBus.time24h), "sync_all_ts")
+                        sendCommand(MoyoungProtocol.CMD_SET_DO_NOT_DISTURB_TIME, MoyoungProtocol.dndTimePayload(WatchStateBus.dndEnabled, WatchStateBus.dndStartHour, WatchStateBus.dndEndHour), "sync_all_dnd")
+                        sendCommand(MoyoungProtocol.CMD_SET_SEDENTARY_REMINDER, MoyoungProtocol.sedentaryReminderPayload(WatchStateBus.sedentaryEnabled), "sync_all_sed")
+                    }, 1650L)
                     WatchStateBus.addLog("ok", "⚡ Đang đồng bộ toàn bộ dữ liệu với GOOJODOQ FB058!")
                 }
             }
@@ -699,6 +752,9 @@ class WatchBleService : Service() {
         WatchStateBus.rightHandMode = prefs.getBoolean(KEY_RIGHT_HAND, false)
         WatchStateBus.antiLostEnabled = prefs.getBoolean(KEY_ANTI_LOST, false)
         WatchStateBus.gpsWalkEnabled = prefs.getBoolean(KEY_GPS_WALK, false)
+        WatchStateBus.quickViewEnabled = prefs.getBoolean(KEY_QUICK_VIEW, true)
+        WatchStateBus.time24h = prefs.getBoolean(KEY_TIME_24H, true)
+        WatchStateBus.watchFaceSlot = prefs.getInt(KEY_WATCH_FACE_SLOT, 1).coerceIn(1, 5)
     }
 
     private fun recordWalkHrSample(bpm: Int) {
@@ -1764,6 +1820,11 @@ class WatchBleService : Service() {
                         is MoyoungProtocol.WatchEvent.YesterdaySteps -> {
                             WatchStateBus.yesterdaySteps = ev.steps
                             WatchStateBus.addLog("ok", "Bước chân hôm qua: ${ev.steps} bước.")
+                        }
+                        is MoyoungProtocol.WatchEvent.WatchFaceChanged -> {
+                            WatchStateBus.watchFaceSlot = ev.slot
+                            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putInt(KEY_WATCH_FACE_SLOT, ev.slot).apply()
+                            WatchStateBus.addLog("ok", "⌚ Đồng hồ đang hiển thị Mặt số ${ev.slot}.")
                         }
                         is MoyoungProtocol.WatchEvent.RawFrame -> {
                             WatchStateBus.addLog("info", "RX cmd=0x${"%02X".format(ev.cmd)} (${ev.payload.size}B): ${MoyoungProtocol.bytesToHex(ev.payload)}")

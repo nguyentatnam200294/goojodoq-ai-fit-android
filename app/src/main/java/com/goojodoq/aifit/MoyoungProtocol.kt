@@ -30,7 +30,12 @@ object MoyoungProtocol {
     const val CMD_SET_USER_INFO = 18
     const val CMD_SET_DOMINANT_HAND = 20
     const val CMD_SET_GOAL_STEP = 22
+    const val CMD_SET_TIME_SYSTEM = 23
+    const val CMD_SET_QUICK_VIEW = 24
+    const val CMD_SET_DISPLAY_WATCH_FACE = 25
+    const val CMD_SET_SEDENTARY_REMINDER = 29
     const val CMD_SET_TIMING_MEASURE_HR = 31
+    const val CMD_QUERY_DISPLAY_WATCH_FACE = 41
     const val CMD_QUERY_TIMING_MEASURE_HR = 47
     const val CMD_SYNC_TIME = 49
     const val CMD_SYNC_SLEEP = 50
@@ -52,6 +57,7 @@ object MoyoungProtocol {
     const val CMD_TRIGGER_MEASURE_BP = 105
     const val CMD_TRIGGER_MEASURE_SPO2 = 107
     const val CMD_TRIGGER_MEASURE_HR = 109
+    const val CMD_SET_DO_NOT_DISTURB_TIME = 113
     const val CMD_SET_MUSIC_STATE = 123
     const val CMD_SET_POWER_SAVING = 148 // 0x94
     const val CMD_SET_SUNRISE_SUNSET = 181
@@ -328,6 +334,25 @@ object MoyoungProtocol {
     /** CMD_SET_POWER_SAVING (0x94): [0=off, 1=on]. */
     fun powerSavingPayload(enabled: Boolean): ByteArray = byteArrayOf(if (enabled) 1 else 0)
 
+    /** CMD_SET_TIME_SYSTEM (23): [0=12h, 1=24h]. */
+    fun timeSystemPayload(is24h: Boolean): ByteArray = byteArrayOf(if (is24h) 1 else 0)
+
+    /** CMD_SET_QUICK_VIEW (24): [0=off, 1=on]. */
+    fun quickViewPayload(enabled: Boolean): ByteArray = byteArrayOf(if (enabled) 1 else 0)
+
+    /** CMD_SET_DISPLAY_WATCH_FACE (25): [slot 1..5]. */
+    fun watchFaceSlotPayload(slot: Int): ByteArray = byteArrayOf(slot.coerceIn(1, 5).toByte())
+
+    /** CMD_SET_SEDENTARY_REMINDER (29): [0=off, 1=on]. */
+    fun sedentaryReminderPayload(enabled: Boolean): ByteArray = byteArrayOf(if (enabled) 1 else 0)
+
+    /** CMD_SET_DO_NOT_DISTURB_TIME (113): [startH, startM, endH, endM] (all zeros disables). */
+    fun dndTimePayload(enabled: Boolean, startH: Int, endH: Int): ByteArray = if (enabled) {
+        byteArrayOf(startH.coerceIn(0, 23).toByte(), 0, endH.coerceIn(0, 23).toByte(), 0)
+    } else {
+        byteArrayOf(0, 0, 0, 0)
+    }
+
     data class SleepSummary(
         val totalMin: Int,
         val deepMin: Int,
@@ -421,6 +446,7 @@ object MoyoungProtocol {
         data class SleepData(val summary: SleepSummary) : WatchEvent()
         data class PastHeartRate(val packetIndex: Int, val samples: List<Int>) : WatchEvent()
         data class YesterdaySteps(val steps: Int, val distanceM: Int, val calories: Int) : WatchEvent()
+        data class WatchFaceChanged(val slot: Int) : WatchEvent()
         data class RawFrame(val cmd: Int, val payload: ByteArray) : WatchEvent()
     }
 
@@ -500,6 +526,10 @@ object MoyoungProtocol {
                 } else {
                     WatchEvent.RawFrame(cmd, payload)
                 }
+            }
+            CMD_QUERY_DISPLAY_WATCH_FACE -> {
+                val slot = if (payload.isNotEmpty()) (payload[0].toInt() and 0xFF).coerceIn(1, 5) else 1
+                WatchEvent.WatchFaceChanged(slot)
             }
             else -> WatchEvent.RawFrame(cmd, payload)
         }

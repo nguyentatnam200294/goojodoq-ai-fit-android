@@ -82,6 +82,9 @@
     walkRoute: [],
     pastHrSamples: [],
     yesterdaySteps: 0,
+    quickViewEnabled: true,
+    time24h: true,
+    watchFaceSlot: 1,
     scannedDevices: [],
     listeners: new Set(),
     logListeners: new Set()
@@ -204,6 +207,9 @@
         } catch (e) { /* ignore */ }
       }
       state.yesterdaySteps = Number(s.yesterdaySteps) || 0;
+      state.quickViewEnabled = typeof s.quickViewEnabled === 'boolean' ? s.quickViewEnabled : true;
+      state.time24h = typeof s.time24h === 'boolean' ? s.time24h : true;
+      state.watchFaceSlot = Math.max(1, Math.min(5, Number(s.watchFaceSlot) || 1));
       state.scannedDevices = Array.isArray(s.scannedDevices) ? s.scannedDevices : [];
       emit();
     } catch (e) {
@@ -300,6 +306,9 @@
       walkRoute: state.walkRoute,
       pastHrSamples: state.pastHrSamples,
       yesterdaySteps: state.yesterdaySteps,
+      quickViewEnabled: state.quickViewEnabled,
+      time24h: state.time24h,
+      watchFaceSlot: state.watchFaceSlot,
       scannedDevices: state.scannedDevices,
       isSecure: true,
       supportsBle: hasNative(),
@@ -595,6 +604,22 @@
     return { ok: true, phone: clean };
   }
 
+  function setQuickViewEnabled(enabled) {
+    if (hasNative()) global.AndroidWatch.setQuickViewEnabled(Boolean(enabled));
+  }
+
+  function setTime24h(is24h) {
+    if (hasNative()) global.AndroidWatch.setTime24h(Boolean(is24h));
+  }
+
+  function setWatchFaceSlot(slot) {
+    if (hasNative()) global.AndroidWatch.setWatchFaceSlot(Number(slot) || 1);
+  }
+
+  function setKeepScreenOn(enable) {
+    if (hasNative()) global.AndroidWatch.setKeepScreenOn(Boolean(enable));
+  }
+
   const voiceResultListeners = new Set();
   global.onNativeVoiceResult = function (text) {
     voiceResultListeners.forEach((fn) => { try { fn(String(text || '')); } catch (e) { /* ignore */ } });
@@ -707,7 +732,7 @@
 
   function getAppVersionName() {
     if (hasNative()) return global.AndroidWatch.getAppVersionName();
-    return '3.0.0';
+    return '3.1.0';
   }
 
   function checkApkUpdate() {
@@ -806,6 +831,10 @@
     syncAllWatch: syncAllWatch,
     startVoiceInput: startVoiceInput,
     dialEmergency: dialEmergency,
+    setQuickViewEnabled: setQuickViewEnabled,
+    setTime24h: setTime24h,
+    setWatchFaceSlot: setWatchFaceSlot,
+    setKeepScreenOn: setKeepScreenOn,
     onVoiceResult: onVoiceResult,
     onCameraShutter: onCameraShutter,
     onCameraClosed: onCameraClosed,

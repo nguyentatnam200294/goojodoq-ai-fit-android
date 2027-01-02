@@ -1,6 +1,6 @@
 {
-  "appVersion": "3.0.0",
-  "buildTime": "2027-01-02T08:05:00+07:00",
-  "title": "GOOJODOQ AI Fit v3.0 — Milestone Edition",
-  "notes": "Lọc nhanh tab Đồng hồ (Tất cả/Sức khỏe/Tiện ích/Kết nối), 3 Chế độ tự động 1 chạm (Sáng/Tập ngay/Đi ngủ), Nhịp đếm Tempo 2-1, Nút gọi SOS khẩn cấp & Đổi chủ đề màu OLED."
+  "appVersion": "3.1.0",
+  "buildTime": "2027-01-02T08:15:00+07:00",
+  "title": "GOOJODOQ AI Fit v3.1 — Hardware Control & Pro Trainer",
+  "notes": "Điều khiển phần cứng FB058 thật (Lắc tay sáng màn CMD 24, 12h/24h CMD 23, Đổi mặt đồng hồ 1–5 CMD 25, DND & Nhắc ngồi lâu vào chip), Giữ sáng màn hình khi tập, Nút chỉnh nghỉ -15s/+15s & Hướng dẫn Khởi động/Giãn cơ 3 phút."
 }

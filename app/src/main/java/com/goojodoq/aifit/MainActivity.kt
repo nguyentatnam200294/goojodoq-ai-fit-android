@@ -14,6 +14,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.text.TextUtils
+import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
@@ -575,6 +576,11 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
             WatchStateBus.dndStartHour = s
             WatchStateBus.dndEndHour = e
             WatchStateBus.emitState()
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SYNC_HW_DND) {
+                putExtra(WatchBleService.EXTRA_ENABLED, enabled)
+                putExtra(WatchBleService.EXTRA_START_HOUR, s)
+                putExtra(WatchBleService.EXTRA_END_HOUR, e)
+            }
         }
 
         @JavascriptInterface
@@ -594,6 +600,9 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
                 .apply()
             WatchStateBus.sedentaryEnabled = enabled
             WatchStateBus.emitState()
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SYNC_HW_SEDENTARY) {
+                putExtra(WatchBleService.EXTRA_ENABLED, enabled)
+            }
         }
 
         @JavascriptInterface
@@ -701,6 +710,38 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
                     startActivity(intent)
                 } catch (_: Exception) {
                     WatchStateBus.addLog("warn", "Không mở được trình gọi điện cho số $clean")
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun setQuickViewEnabled(enabled: Boolean) {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SET_QUICK_VIEW) {
+                putExtra(WatchBleService.EXTRA_ENABLED, enabled)
+            }
+        }
+
+        @JavascriptInterface
+        fun setTime24h(is24h: Boolean) {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SET_TIME_24H) {
+                putExtra(WatchBleService.EXTRA_ENABLED, is24h)
+            }
+        }
+
+        @JavascriptInterface
+        fun setWatchFaceSlot(slot: Int) {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SET_WATCH_FACE_SLOT) {
+                putExtra(WatchBleService.EXTRA_SLOT, slot)
+            }
+        }
+
+        @JavascriptInterface
+        fun setKeepScreenOn(enable: Boolean) {
+            runOnUiThread {
+                if (enable) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
             }
         }
