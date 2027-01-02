@@ -1,6 +1,6 @@
 {
-  "appVersion": "4.1.1",
-  "buildTime": "2027-01-02T10:10:00+07:00",
-  "title": "GOOJODOQ AI Fit v4.1.1 — Sửa lỗi cắt chữ Trợ Lý AI & Thanh Tab",
-  "notes": "Hiển thị trọn vẹn 100% nội dung chat Trợ Lý AI không còn bị thanh nhập che dòng cuối, cố định thanh tab trên cùng không bị cắt icon ở mọi cỡ chữ, và cập nhật hướng dẫn Nhịn ăn 16:8 theo bố cục mới."
+  "appVersion": "4.2.0",
+  "buildTime": "2027-01-02T10:25:00+07:00",
+  "title": "GOOJODOQ AI Fit v4.2 — Giao diện Mượt Chuẩn iPhone (iOS Fluid)",
+  "notes": "Nâng cấp toàn diện giao diện chuẩn iOS 18: kính mờ Liquid Glass, thanh chọn trượt mượt có vật lý lò xo, vuốt trái/phải đổi tab, thông báo Dynamic Island, Bottom Sheet trượt êm, công tắc iOS & rung Taptic nhẹ chuẩn iPhone."
 }

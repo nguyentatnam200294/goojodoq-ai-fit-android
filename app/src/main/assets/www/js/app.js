@@ -11,8 +11,11 @@
   let historyExpanded = false;
   let logsExpanded = false;
   let toastTimer = null;
+  let toastHideTimer = null;
   let lastReminderKey = '';
   let simulatedHr = null;
+  let currentMainTab = 'tab-plan';
+  const TAB_ORDER = ['tab-plan', 'tab-workout', 'tab-ai', 'tab-watch'];
 
   // Live Workout Player State
   const player = {
@@ -63,23 +66,88 @@
     }
   }
 
+  function iosHaptic(ms) {
+    try {
+      if (Watch && Watch.vibratePhone) Watch.vibratePhone(ms || 12);
+    } catch (e) {
+      // ignore haptic restrictions
+    }
+  }
+
+  function triggerPaneMotion(el) {
+    if (!el) return;
+    el.classList.remove('ios-pane-enter');
+    void el.offsetWidth;
+    el.classList.add('ios-pane-enter');
+  }
+
+  function syncIosSegmentedBar(barSelector, btnSelector, instant) {
+    const bar = typeof barSelector === 'string' ? document.querySelector(barSelector) : barSelector;
+    if (!bar) return;
+    const activeBtn = bar.querySelector(btnSelector + '.active');
+    let pill = bar.querySelector(':scope > .ios-seg-indicator');
+    if (!activeBtn || activeBtn.offsetWidth === 0 || activeBtn.offsetHeight === 0) {
+      if (pill) pill.style.opacity = '0';
+      return;
+    }
+    if (!pill) {
+      pill = document.createElement('span');
+      pill.className = 'ios-seg-indicator';
+      pill.setAttribute('aria-hidden', 'true');
+      bar.insertBefore(pill, bar.firstChild);
+    }
+    bar.classList.add('has-ios-indicator');
+    const prevTransition = pill.style.transition;
+    if (instant) pill.style.transition = 'none';
+    const x = activeBtn.offsetLeft;
+    const y = activeBtn.offsetTop;
+    pill.style.width = activeBtn.offsetWidth + 'px';
+    pill.style.height = activeBtn.offsetHeight + 'px';
+    pill.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
+    pill.style.opacity = '1';
+    if (instant) {
+      void pill.offsetWidth;
+      pill.style.transition = prevTransition;
+    }
+  }
+
+  function syncAllIosIndicators(instant) {
+    syncIosSegmentedBar('.bottom-nav', '.nav-btn', instant);
+    syncIosSegmentedBar('#planSubTabs', '.subtab-pill', instant);
+    syncIosSegmentedBar('#workoutModeSwitch', '.subtab-pill', instant);
+  }
+
   function showToast(msg, durationMs) {
     const el = $('toast');
     if (!el) return;
-    el.textContent = msg;
-    el.classList.remove('hidden');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.add('hidden'), durationMs || 3200);
+    clearTimeout(toastHideTimer);
+    el.textContent = msg;
+    el.classList.remove('hidden', 'toast-out', 'toast-in');
+    void el.offsetWidth;
+    el.classList.add('toast-in');
+    toastTimer = setTimeout(() => {
+      el.classList.remove('toast-in');
+      el.classList.add('toast-out');
+      toastHideTimer = setTimeout(() => {
+        if (el.classList.contains('toast-out')) {
+          el.classList.add('hidden');
+          el.classList.remove('toast-out');
+        }
+      }, 220);
+    }, durationMs || 3000);
   }
 
   function openModal(id) {
     const el = $(id);
-    if (el) el.classList.remove('hidden');
+    if (!el) return;
+    el.classList.remove('closing', 'hidden');
+    iosHaptic(12);
   }
 
   function closeModal(id) {
     const el = $(id);
-    if (el) el.classList.add('hidden');
+    if (!el) return;
     if (id === 'remoteCameraModal' && typeof stopRemoteCameraStream === 'function') {
       stopRemoteCameraStream(true);
     }
@@ -89,6 +157,14 @@
     if (id === 'warmupModal' && typeof stopWarmupRunner === 'function') {
       stopWarmupRunner();
     }
+    if (el.classList.contains('hidden')) return;
+    el.classList.add('closing');
+    setTimeout(() => {
+      if (el.classList.contains('closing')) {
+        el.classList.add('hidden');
+        el.classList.remove('closing');
+      }
+    }, 210);
   }
 
   // ==================== AUDIO & VOICE COACH ====================
@@ -132,8 +208,28 @@
 
   // ==================== TAB SWITCHING ====================
   function switchTab(tabId) {
-    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === tabId));
+    const prevIdx = TAB_ORDER.indexOf(currentMainTab);
+    const nextIdx = TAB_ORDER.indexOf(tabId);
+    const slideClass = (prevIdx >= 0 && nextIdx >= 0 && prevIdx !== nextIdx)
+      ? (nextIdx > prevIdx ? 'slide-from-right' : 'slide-from-left')
+      : '';
+
+    document.querySelectorAll('.tab-panel').forEach((p) => {
+      const isTarget = p.id === tabId;
+      p.classList.remove('slide-from-right', 'slide-from-left');
+      p.classList.toggle('active', isTarget);
+      if (isTarget && slideClass) {
+        void p.offsetWidth;
+        p.classList.add(slideClass);
+      }
+    });
     document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabId));
+
+    if (tabId !== currentMainTab) {
+      iosHaptic(12);
+      currentMainTab = tabId;
+    }
+
     if (tabId === 'tab-workout') {
       syncPlayerToDayIfIdle();
       renderWorkoutTab();
@@ -145,6 +241,7 @@
     if (tabId !== 'tab-ai') {
       window.scrollTo(0, 0);
     }
+    requestAnimationFrame(() => syncAllIosIndicators(false));
   }
 
   // ==================== RENDERING ====================
@@ -1435,20 +1532,29 @@
     return '115';
   }
 
-  function applyWatchFilter(cat) {
+  function applyWatchFilter(cat, silent) {
     const clean = (cat === 'health' || cat === 'tools' || cat === 'connect') ? cat : 'all';
     const bar = $('watchFilterBar');
+    let activeBtn = null;
     if (bar) {
       bar.querySelectorAll('[data-wfilter]').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.wfilter === clean);
+        const isActive = btn.dataset.wfilter === clean;
+        btn.classList.toggle('active', isActive);
+        if (isActive) activeBtn = btn;
       });
+      if (!silent && activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+        activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      }
     }
     document.querySelectorAll('#tab-watch > .card[data-wcat]').forEach((card) => {
-      card.classList.toggle('hidden', clean !== 'all' && card.dataset.wcat !== clean);
+      const show = clean === 'all' || card.dataset.wcat === clean;
+      card.classList.toggle('hidden', !show);
+      if (show && !silent) triggerPaneMotion(card);
     });
+    if (!silent) iosHaptic(12);
   }
 
-  function applyPlanSubTab(cat) {
+  function applyPlanSubTab(cat, silent) {
     const clean = (cat === 'nutrition' || cat === 'progress') ? cat : 'today';
     const bar = $('planSubTabs');
     if (bar) {
@@ -1456,12 +1562,21 @@
         btn.classList.toggle('active', btn.dataset.pfilter === clean);
       });
     }
-    if ($('planTodayPane')) $('planTodayPane').classList.toggle('hidden', clean !== 'today');
-    if ($('planNutritionPane')) $('planNutritionPane').classList.toggle('hidden', clean !== 'nutrition');
-    if ($('planProgressPane')) $('planProgressPane').classList.toggle('hidden', clean !== 'progress');
+    const todayPane = $('planTodayPane');
+    const nutritionPane = $('planNutritionPane');
+    const progressPane = $('planProgressPane');
+    if (todayPane) todayPane.classList.toggle('hidden', clean !== 'today');
+    if (nutritionPane) nutritionPane.classList.toggle('hidden', clean !== 'nutrition');
+    if (progressPane) progressPane.classList.toggle('hidden', clean !== 'progress');
+    if (!silent) {
+      const targetPane = clean === 'nutrition' ? nutritionPane : (clean === 'progress' ? progressPane : todayPane);
+      triggerPaneMotion(targetPane);
+      iosHaptic(12);
+    }
+    requestAnimationFrame(() => syncIosSegmentedBar('#planSubTabs', '.subtab-pill', Boolean(silent)));
   }
 
-  function applyWorkoutMode(mode) {
+  function applyWorkoutMode(mode, silent) {
     const clean = mode === 'hiit' ? 'hiit' : 'plan';
     const bar = $('workoutModeSwitch');
     if (bar) {
@@ -1469,8 +1584,15 @@
         btn.classList.toggle('active', btn.dataset.wmode === clean);
       });
     }
-    if ($('workoutMainPane')) $('workoutMainPane').classList.toggle('hidden', clean !== 'plan');
-    if ($('workoutHiitPane')) $('workoutHiitPane').classList.toggle('hidden', clean !== 'hiit');
+    const mainPane = $('workoutMainPane');
+    const hiitPane = $('workoutHiitPane');
+    if (mainPane) mainPane.classList.toggle('hidden', clean !== 'plan');
+    if (hiitPane) hiitPane.classList.toggle('hidden', clean !== 'hiit');
+    if (!silent) {
+      triggerPaneMotion(clean === 'hiit' ? hiitPane : mainPane);
+      iosHaptic(12);
+    }
+    requestAnimationFrame(() => syncIosSegmentedBar('#workoutModeSwitch', '.subtab-pill', Boolean(silent)));
   }
 
   let tempoEnabled = false;
@@ -4937,9 +5059,60 @@
     renderWorkoutTab();
     renderChat();
     renderWatchTab();
-    applyPlanSubTab('today');
-    applyWorkoutMode('plan');
-    applyWatchFilter('health');
+    applyPlanSubTab('today', true);
+    applyWorkoutMode('plan', true);
+    applyWatchFilter('health', true);
+    syncAllIosIndicators(true);
+    setTimeout(() => syncAllIosIndicators(true), 150);
+    window.addEventListener('resize', () => syncAllIosIndicators(true));
+
+    // iOS-style delegated micro-haptics for switches & accordions
+    document.addEventListener('change', (e) => {
+      if (e.target && e.target.matches('.switch input[type="checkbox"]')) {
+        iosHaptic(14);
+      }
+    });
+    document.addEventListener('click', (e) => {
+      if (e.target && e.target.closest('.clean-details > summary')) {
+        iosHaptic(10);
+      }
+    });
+
+    // iOS horizontal swipe between main tabs
+    const swipeSurface = document.querySelector('.app-main');
+    if (swipeSurface) {
+      let swX = 0;
+      let swY = 0;
+      let swT = 0;
+      let swBlocked = false;
+      swipeSurface.addEventListener('touchstart', (e) => {
+        if (!e.touches || e.touches.length !== 1) {
+          swBlocked = true;
+          return;
+        }
+        const t = e.target;
+        swBlocked = Boolean(
+          document.querySelector('.modal-backdrop:not(.hidden)') ||
+          (t && t.closest('input, select, textarea, svg, .chip-scroll, .watch-filter-bar, .day-strip, .modal-backdrop'))
+        );
+        swX = e.touches[0].clientX;
+        swY = e.touches[0].clientY;
+        swT = Date.now();
+      }, { passive: true });
+      swipeSurface.addEventListener('touchend', (e) => {
+        if (swBlocked || !e.changedTouches || !e.changedTouches.length) return;
+        const dx = e.changedTouches[0].clientX - swX;
+        const dy = e.changedTouches[0].clientY - swY;
+        const dt = Date.now() - swT;
+        if (Math.abs(dx) > 72 && Math.abs(dx) > Math.abs(dy) * 1.8 && dt < 450) {
+          const curIdx = TAB_ORDER.indexOf(currentMainTab);
+          const nextIdx = dx < 0 ? curIdx + 1 : curIdx - 1;
+          if (nextIdx >= 0 && nextIdx < TAB_ORDER.length) {
+            switchTab(TAB_ORDER[nextIdx]);
+          }
+        }
+      }, { passive: true });
+    }
     startReminderLoop();
     setInterval(() => {
       if (loadFastingState().active) renderFastingCard();

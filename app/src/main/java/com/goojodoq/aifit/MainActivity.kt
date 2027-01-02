@@ -20,6 +20,7 @@ import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.text.TextUtils
 import android.view.KeyEvent
+import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -105,7 +106,11 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         super.onCreate(savedInstanceState)
 
         webView = WebView(this).apply {
-            setBackgroundColor(0xFF0B1117.toInt())
+            setBackgroundColor(0xFF05070A.toInt())
+            overScrollMode = View.OVER_SCROLL_ALWAYS
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
@@ -867,8 +872,11 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
                     getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
                 }
                 if (vib != null && vib.hasVibrator()) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        vib.vibrate(VibrationEffect.createOneShot(dur, VibrationEffect.DEFAULT_AMPLITUDE))
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && ms <= 16) {
+                        vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        val amp = if (ms <= 20) 55 else VibrationEffect.DEFAULT_AMPLITUDE
+                        vib.vibrate(VibrationEffect.createOneShot(dur, amp))
                     } else {
                         @Suppress("DEPRECATION")
                         vib.vibrate(dur)

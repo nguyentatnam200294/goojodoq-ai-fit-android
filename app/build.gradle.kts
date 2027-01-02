@@ -11,8 +11,8 @@ android {
         applicationId = "com.goojodoq.aifit"
         minSdk = 24
         targetSdk = 34
-        versionCode = 26
-        versionName = "4.1.1"
+        versionCode = 27
+        versionName = "4.2.0"
     }
 
     buildTypes {
