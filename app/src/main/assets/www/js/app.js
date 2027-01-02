@@ -241,6 +241,7 @@
     if (typeof renderDailyWater === 'function') renderDailyWater();
     if (typeof renderWeeklyAnalytics === 'function') renderWeeklyAnalytics();
     if (typeof renderAchievementBadges === 'function') renderAchievementBadges();
+    if (typeof renderReadinessCard === 'function') renderReadinessCard();
     strip.innerHTML = st.weekPlan.map((d) => {
       const classes = ['day-pill'];
       if (d.dayIndex === st.selectedDayIndex) classes.push('active');
@@ -1186,10 +1187,117 @@
         await applyPlanUpgrade(result.upgrade, result.usedRemote ? 'gemini' : 'chat');
       }
       renderChat();
+      if (aiSpeakReplies && result.reply) {
+        const plain = String(result.reply).replace(/[*_#`•]/g, '').replace(/\n+/g, '. ').slice(0, 220);
+        speakVi(plain);
+      }
     } finally {
       btn.disabled = false;
       btn.textContent = 'Gửi';
     }
+  }
+
+  // ==================== READINESS SCORE, HEATMAP, VOICE AI & QUICK TIMER (v2.8.0) ====================
+  let aiSpeakReplies = false;
+
+  function computeReadinessScore() {
+    const ws = Watch.getStatus();
+    const st = Store.getState();
+    let score = 62;
+    if (ws.sleepTotalMin >= 450) score += 18;
+    else if (ws.sleepTotalMin >= 360) score += 10;
+    else if (ws.sleepTotalMin > 0) score -= 12;
+
+    if (ws.spo2 >= 97) score += 8;
+    else if (ws.spo2 > 0 && ws.spo2 < 94) score -= 15;
+
+    if (ws.heartRate > 0 && ws.heartRate <= 78) score += 6;
+    else if (ws.heartRate > 95) score -= 8;
+
+    const waterPct = getTodayWaterMl() / Math.max(1, getWaterTargetMl());
+    if (waterPct >= 0.7) score += 6;
+
+    const streak = Store.getStreakDays(st.workoutLogs || []);
+    if (streak >= 3) score += 4;
+    if (streak >= 7) score -= 4; // gentle recovery nudge
+
+    return Math.max(25, Math.min(100, Math.round(score)));
+  }
+
+  function renderReadinessCard() {
+    const badge = $('readinessScoreBadge');
+    const txt = $('readinessAdviceText');
+    if (!badge || !txt) return;
+    const score = computeReadinessScore();
+    badge.textContent = String(score);
+    badge.className = 'readiness-score ' + (score >= 80 ? 'high' : score >= 58 ? 'mid' : 'low');
+    if (score >= 80) {
+      txt.textContent = score + '/100 • Thể trạng sung sức! Hợp tập nặng / HIIT đốt mỡ tối đa.';
+    } else if (score >= 58) {
+      txt.textContent = score + '/100 • Hồi phục ổn — giữ nhịp giáo án bình thường hôm nay.';
+    } else {
+      txt.textContent = score + '/100 • Nên tập nhẹ, giãn cơ & ngủ sớm hồi phục nhé!';
+    }
+  }
+
+  function renderActivityHeatmap() {
+    const grid = $('activityHeatmap');
+    if (!grid) return;
+    const st = Store.getState();
+    const dayMap = {};
+    (st.workoutLogs || []).forEach((l) => {
+      const d = new Date(l.timestamp);
+      const k = d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
+      dayMap[k] = (dayMap[k] || 0) + (Number(l.kcal) || 120);
+    });
+    const cells = [];
+    const now = new Date();
+    for (let i = 27; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(d.getDate() - i);
+      const k = d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
+      const val = dayMap[k] || 0;
+      const cls = val >= 280 ? 'hm-cell l3' : val >= 150 ? 'hm-cell l2' : val > 0 ? 'hm-cell l1' : 'hm-cell';
+      cells.push('<div class="' + cls + '" title="' + d.getDate() + '/' + (d.getMonth() + 1) + ': ' + val + ' kcal"></div>');
+    }
+    grid.innerHTML = cells.join('');
+  }
+
+  const qtState = { running: false, totalSec: 180, remainSec: 180, timerId: null };
+
+  function renderQuickTimer() {
+    if ($('quickTimerDisplay')) $('quickTimerDisplay').textContent = formatClock(qtState.remainSec);
+    if ($('quickTimerStatus')) $('quickTimerStatus').textContent = qtState.running ? 'Đang đếm...' : 'Sẵn sàng';
+    if ($('quickTimerStartBtn')) $('quickTimerStartBtn').textContent = qtState.running ? '⏸ Tạm dừng' : '▶ Chạy hẹn giờ';
+  }
+
+  function startQuickTimer() {
+    if (qtState.running) return;
+    if (qtState.remainSec <= 0) qtState.remainSec = qtState.totalSec;
+    qtState.running = true;
+    qtState.timerId = setInterval(() => {
+      qtState.remainSec -= 1;
+      if (qtState.remainSec <= 0) {
+        clearInterval(qtState.timerId);
+        qtState.timerId = null;
+        qtState.running = false;
+        qtState.remainSec = qtState.totalSec;
+        playBeep(960, 220);
+        speakVi('Hết giờ hẹn rồi!');
+        Watch.pushToWatch({ title: '⏱ Hết giờ hẹn!', body: Math.round(qtState.totalSec / 60) + ' phút đã xong!', header: 'HẸN GIỜ', kind: 'alert' });
+        if (Watch.getStatus().bleConnected && Watch.findWatch) Watch.findWatch();
+        showToast('⏱ Hết giờ hẹn! Đã rung báo trên FB058!');
+      }
+      renderQuickTimer();
+    }, 1000);
+    renderQuickTimer();
+  }
+
+  function pauseQuickTimer() {
+    qtState.running = false;
+    clearInterval(qtState.timerId);
+    qtState.timerId = null;
+    renderQuickTimer();
   }
 
   // ==================== DAILY WATER & ACHIEVEMENT BADGES (v2.7.0) ====================
@@ -1233,6 +1341,7 @@
       showToast('💧 +' + delta + 'ml • Tổng hôm nay: ' + next + 'ml');
     }
     renderAchievementBadges();
+    renderReadinessCard();
   }
 
   function renderAchievementBadges() {
@@ -1398,6 +1507,7 @@
       else if (totalSessions >= 1) $('weeklyVerdictText').textContent = '🌱 Đánh giá AI: Khởi đầu tốt! Cố gắng duy trì ít nhất 4 buổi/tuần nhé.';
       else $('weeklyVerdictText').textContent = 'Hoàn thành buổi tập đầu tiên để AI đánh giá tiến độ tuần nhé!';
     }
+    renderActivityHeatmap();
   }
 
   const hiitState = { running: false, phase: 'work', round: 1, totalRounds: 8, workSec: 20, restSec: 10, remainSec: 20, timerId: null };
@@ -1916,6 +2026,7 @@
       $('sensorStepsSub').textContent = (ws.distanceM || 0) + 'm • ' + (ws.calories || 0) + ' kcal' + yday;
     }
     renderAchievementBadges();
+    renderReadinessCard();
     if ($('toggleDynamicHrBtn')) {
       $('toggleDynamicHrBtn').textContent = ws.dynamicHrActive ? '⏹ Dừng đo liên tục' : 'Đo tim liên tục';
     }
@@ -2995,6 +3106,57 @@
     $('syncAllWatchBtn').addEventListener('click', () => {
       const res = Watch.syncAllWatch();
       showToast(res.message);
+    });
+
+    // Readiness Push, Voice AI & Quick Countdown Timer (v2.8.0)
+    $('pushReadinessBtn').addEventListener('click', async () => {
+      const score = computeReadinessScore();
+      const advice = ($('readinessAdviceText') && $('readinessAdviceText').textContent) || '';
+      const res = await Watch.pushToWatch({
+        title: '🟢 Sẵn sàng: ' + score + '/100',
+        body: advice.slice(0, 80),
+        header: 'READINESS',
+        kind: 'upgrade'
+      });
+      showToast('📡 ' + (res && res.label ? res.label : 'Đã đẩy Điểm Sẵn Sàng lên FB058!'));
+    });
+    $('aiSpeakToggleBtn').addEventListener('click', () => {
+      aiSpeakReplies = !aiSpeakReplies;
+      $('aiSpeakToggleBtn').textContent = aiSpeakReplies ? '🔊' : '🔇';
+      $('aiSpeakToggleBtn').classList.toggle('active', aiSpeakReplies);
+      showToast(aiSpeakReplies ? '🔊 Đã bật AI đọc to câu trả lời tiếng Việt!' : 'Đã tắt đọc to câu trả lời AI.');
+    });
+    $('voiceChatBtn').addEventListener('click', () => {
+      if (Watch.startVoiceInput) {
+        const res = Watch.startVoiceInput();
+        if (res && res.ok === false) showToast(res.message);
+      }
+    });
+    if (Watch.onVoiceResult) {
+      Watch.onVoiceResult((spoken) => {
+        if (!spoken) return;
+        $('chatInput').value = spoken;
+        sendChatPrompt(spoken);
+      });
+    }
+    document.querySelectorAll('[data-qt-min]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        pauseQuickTimer();
+        const mins = parseInt(chip.dataset.qtMin, 10) || 3;
+        qtState.totalSec = mins * 60;
+        qtState.remainSec = mins * 60;
+        renderQuickTimer();
+        showToast('⏱ Đã chọn hẹn giờ ' + mins + ' phút!');
+      });
+    });
+    $('quickTimerStartBtn').addEventListener('click', () => {
+      if (qtState.running) pauseQuickTimer();
+      else startQuickTimer();
+    });
+    $('quickTimerResetBtn').addEventListener('click', () => {
+      pauseQuickTimer();
+      qtState.remainSec = qtState.totalSec;
+      renderQuickTimer();
     });
 
     // Body Metrics & Fat-Loss Macro Tracker

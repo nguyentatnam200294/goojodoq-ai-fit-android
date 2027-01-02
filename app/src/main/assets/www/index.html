@@ -171,6 +171,16 @@
           </div>
         </div>
 
+        <!-- Daily Readiness Score (0-100) -->
+        <div class="readiness-bar" id="readinessCard">
+          <div id="readinessScoreBadge" class="readiness-score high">--</div>
+          <div class="readiness-text">
+            <strong>🟢 Điểm Sẵn Sàng hôm nay</strong>
+            <span id="readinessAdviceText">Kết nối FB058 để tính điểm hồi phục từ giấc ngủ, nhịp tim &amp; nước uống.</span>
+          </div>
+          <button id="pushReadinessBtn" class="btn btn-ghost btn-xs" type="button">📡</button>
+        </div>
+
         <!-- 7-day strip -->
         <div class="section-head">
           <h2>Lịch tập 7 ngày <span class="muted-tag">Thay 120+ bài cũ</span></h2>
@@ -307,6 +317,8 @@
           <div class="setting-sub" id="weeklyStatsText" style="margin-top:6px;">0 buổi tập • 0 phút • ~0 kcal</div>
           <div class="setting-sub" id="weeklyVerdictText" style="margin-top:3px; color:#6ee7b7;">Hoàn thành buổi tập đầu tiên để AI đánh giá tiến độ tuần nhé!</div>
           <div id="badgesShelf" class="badges-shelf"></div>
+          <div class="setting-sub" style="margin-top:8px;">Bản đồ nhiệt vận động 28 ngày:</div>
+          <div id="activityHeatmap" class="heatmap-grid"></div>
         </div>
 
         <!-- Upgrade history -->
@@ -439,10 +451,11 @@
       <section id="tab-ai" class="tab-panel" aria-label="Trợ lý AI">
         <div class="ai-header-card">
           <div class="ai-avatar">✨</div>
-          <div>
+          <div style="flex:1;">
             <h2>HLV AI GOOJODOQ</h2>
             <p id="aiEngineModeLabel">AI nội bộ thông minh • Tự động đẩy FB058</p>
           </div>
+          <button id="aiSpeakToggleBtn" class="chip-icon-btn" type="button" title="Bật/tắt AI đọc to câu trả lời">🔇</button>
         </div>
 
         <div class="chip-scroll">
@@ -459,7 +472,8 @@
         <div id="chatMessages" class="chat-box"></div>
 
         <form id="chatForm" class="chat-input-bar">
-          <input id="chatInput" type="text" placeholder="Nhắn AI sắp xếp bài tập (vd: tập 20 phút, bỏ nhảy...)" autocomplete="off" />
+          <input id="chatInput" type="text" placeholder="Nhắn hoặc nói với HLV AI..." autocomplete="off" />
+          <button id="voiceChatBtn" class="btn btn-outline btn-xs" type="button" title="Nói tiếng Việt với AI">🎤</button>
           <button id="chatSendBtn" class="btn btn-ai btn-send" type="submit">Gửi</button>
         </form>
       </section>
@@ -792,6 +806,27 @@
           </div>
         </div>
 
+        <!-- Quick Countdown Timer with Strong Watch Buzz -->
+        <div class="card">
+          <div class="section-head" style="margin:0 0 6px;">
+            <h3 class="card-title" style="margin:0;">⏱ Hẹn giờ nhanh (Rung FB058)</h3>
+            <span class="inline-tag" id="quickTimerStatus">Sẵn sàng</span>
+          </div>
+          <div class="qt-display" id="quickTimerDisplay">03:00</div>
+          <div class="chip-scroll" style="margin:8px 0 6px;">
+            <button class="prompt-chip" type="button" data-qt-min="1">1 phút</button>
+            <button class="prompt-chip" type="button" data-qt-min="3">3 phút</button>
+            <button class="prompt-chip" type="button" data-qt-min="5">5 phút</button>
+            <button class="prompt-chip" type="button" data-qt-min="10">10 phút</button>
+            <button class="prompt-chip" type="button" data-qt-min="15">15 phút</button>
+            <button class="prompt-chip" type="button" data-qt-min="30">30 phút</button>
+          </div>
+          <div class="wf-actions-row">
+            <button id="quickTimerStartBtn" class="btn btn-primary btn-xs" type="button">▶ Chạy hẹn giờ</button>
+            <button id="quickTimerResetBtn" class="btn btn-ghost btn-xs" type="button">↺ Hủy</button>
+          </div>
+        </div>
+
         <!-- Sync mode switcher -->
         <div class="card">
           <h3 class="card-title">Quản lý kết nối FB058 (Thay thế Da Fit)</h3>
@@ -936,7 +971,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <span class="version-badge" id="appVersionLabel">v2.7.0 Native</span>
+            <span class="version-badge" id="appVersionLabel">v2.8.0 Native</span>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>

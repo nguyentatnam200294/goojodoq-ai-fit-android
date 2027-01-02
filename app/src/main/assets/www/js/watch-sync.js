@@ -579,6 +579,21 @@
     return { ok: true, message: '⚡ Đang đồng bộ toàn bộ dữ liệu với FB058!' };
   }
 
+  function startVoiceInput() {
+    if (!hasNative()) return { ok: false, message: 'Cần app Android APK.' };
+    global.AndroidWatch.startVoiceInput();
+    return { ok: true };
+  }
+
+  const voiceResultListeners = new Set();
+  global.onNativeVoiceResult = function (text) {
+    voiceResultListeners.forEach((fn) => { try { fn(String(text || '')); } catch (e) { /* ignore */ } });
+  };
+  function onVoiceResult(fn) {
+    voiceResultListeners.add(fn);
+    return () => voiceResultListeners.delete(fn);
+  }
+
   const cameraShutterListeners = new Set();
   const cameraClosedListeners = new Set();
   global.onNativeWatchShutter = function () {
@@ -779,6 +794,8 @@
     setGpsWalkEnabled: setGpsWalkEnabled,
     requestLocationPermission: requestLocationPermission,
     syncAllWatch: syncAllWatch,
+    startVoiceInput: startVoiceInput,
+    onVoiceResult: onVoiceResult,
     onCameraShutter: onCameraShutter,
     onCameraClosed: onCameraClosed,
     openGoogleMapsNav: openGoogleMapsNav,

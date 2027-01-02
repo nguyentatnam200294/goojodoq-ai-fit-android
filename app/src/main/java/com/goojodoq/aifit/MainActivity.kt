@@ -2,6 +2,7 @@ package com.goojodoq.aifit
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -11,6 +12,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import android.text.TextUtils
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -69,6 +71,23 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
             if (granted) "ok" else "warn",
             if (granted) "Đã cấp quyền Vị trí GPS cho bản đồ đi bộ/chạy!" else "Bạn chưa cấp quyền Vị trí GPS."
         )
+    }
+
+    private val voiceInputLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val spoken = matches?.firstOrNull()?.trim().orEmpty()
+            if (spoken.isNotEmpty()) {
+                val quoted = JSONObject.quote(spoken)
+                runOnUiThread {
+                    if (::webView.isInitialized) {
+                        webView.evaluateJavascript("if(window.onNativeVoiceResult){window.onNativeVoiceResult($quoted);}", null)
+                    }
+                }
+            }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -653,6 +672,22 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         @JavascriptInterface
         fun syncAllWatch() {
             WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SYNC_ALL)
+        }
+
+        @JavascriptInterface
+        fun startVoiceInput() {
+            runOnUiThread {
+                try {
+                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Nói yêu cầu với HLV AI GOOJODOQ...")
+                    }
+                    voiceInputLauncher.launch(intent)
+                } catch (_: Exception) {
+                    WatchStateBus.addLog("warn", "Máy chưa hỗ trợ nhận diện giọng nói Google.")
+                }
+            }
         }
 
         @JavascriptInterface
