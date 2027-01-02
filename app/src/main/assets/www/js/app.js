@@ -142,6 +142,9 @@
     } else if (tabId === 'tab-ai') {
       renderChat();
     }
+    if (tabId !== 'tab-ai') {
+      window.scrollTo(0, 0);
+    }
   }
 
   // ==================== RENDERING ====================
@@ -1211,7 +1214,13 @@
       });
     });
 
-    box.scrollTop = box.scrollHeight;
+    requestAnimationFrame(() => {
+      box.scrollTop = box.scrollHeight;
+      const aiPanel = $('tab-ai');
+      if (aiPanel && aiPanel.classList.contains('active')) {
+        window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'auto' });
+      }
+    });
   }
 
   async function sendChatPrompt(text) {

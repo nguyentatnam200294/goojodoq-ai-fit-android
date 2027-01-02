@@ -385,7 +385,7 @@
     if (/(nhin an|16:8|14:10|18:6|fasting|nhin doi)/.test(text)) {
       const fStatus = (hc && hc.fastingActive)
         ? ('Bạn đang nhịn ăn được **' + Number(hc.fastingElapsedHrs || 0).toFixed(1) + ' / ' + (hc.fastingTargetHrs || 16) + ' giờ**.')
-        : 'Hiện bạn chưa bật đồng hồ nhịn ăn — có thể bật ở **Tab Giáo Án → ⏳ Nhịn ăn gián đoạn**.';
+        : 'Hiện bạn chưa bật đồng hồ nhịn ăn — có thể bật ở **Tab Giáo Án → Dinh dưỡng → ⏳ Nhịn ăn gián đoạn**.';
       return {
         reply: '**⏳ Chiến lược tập tại nhà khi nhịn ăn gián đoạn (16:8):**\n' +
           fStatus + '\n\n' +

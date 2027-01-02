@@ -78,11 +78,16 @@ button, input, select {
   }
 }
 
-/* Header */
-.app-header {
+/* Sticky Header + Nav wrapper */
+.app-top-sticky {
   position: sticky;
   top: 0;
   z-index: 30;
+}
+
+/* Header */
+.app-header {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -216,7 +221,7 @@ button, input, select {
 /* Main Content */
 .app-main {
   flex: 1;
-  padding: 14px 14px 88px;
+  padding: 14px 14px calc(28px + env(safe-area-inset-bottom, 0px));
   overflow-x: hidden;
 }
 
@@ -1076,19 +1081,20 @@ button, input, select {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-height: 290px;
-  max-height: calc(100dvh - 320px);
-  overflow-y: auto;
-  padding-bottom: 10px;
+  min-height: 240px;
+  padding: 4px 0 24px;
 }
 
 .chat-msg {
-  max-width: 90%;
-  padding: 11px 13px;
+  flex-shrink: 0;
+  max-width: 92%;
+  padding: 12px 14px;
   border-radius: 16px;
-  font-size: 0.84rem;
-  line-height: 1.48;
+  font-size: 0.85rem;
+  line-height: 1.52;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .chat-msg.user {
@@ -1130,11 +1136,13 @@ button, input, select {
 .chat-input-bar {
   display: flex;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 10px;
   position: sticky;
-  bottom: 64px;
+  bottom: 0;
+  z-index: 15;
   background: var(--bg-shell);
-  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  padding: 10px 0 calc(10px + env(safe-area-inset-bottom, 0px));
 }
 
 .chat-input-bar input {
@@ -1541,9 +1549,7 @@ button, input, select {
 
 /* Primary Navigation (sticky top bar directly under header) */
 .bottom-nav {
-  position: sticky;
-  top: 61px;
-  z-index: 29;
+  position: relative;
   width: 100%;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
