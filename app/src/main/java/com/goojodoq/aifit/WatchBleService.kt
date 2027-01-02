@@ -279,6 +279,7 @@ class WatchBleService : Service() {
     private var walkHrSum = 0
     private var walkHrCount = 0
     private var walkStartedDynamicHr = false
+    private var lastAutoTelemetrySyncAt = 0L
 
     private val walkTickRunnable = object : Runnable {
         override fun run() {
@@ -302,6 +303,22 @@ class WatchBleService : Service() {
                 val now = System.currentTimeMillis()
                 if (now - lastWeatherSyncAt >= 30 * 60_000L) {
                     syncWeatherToWatch(WatchStateBus.weatherCity)
+                }
+                if (now - lastAutoTelemetrySyncAt >= 20 * 60_000L) {
+                    lastAutoTelemetrySyncAt = now
+                    sendCommand(MoyoungProtocol.CMD_SYNC_SLEEP, ByteArray(0), "auto_sync_sleep")
+                    handler.postDelayed({
+                        if (WatchStateBus.connected) sendCommand(MoyoungProtocol.CMD_ADVANCED_QUERY, MoyoungProtocol.stressSyncPayload(0), "auto_sync_stress")
+                    }, 700L)
+                    handler.postDelayed({
+                        if (WatchStateBus.connected) sendCommand(MoyoungProtocol.CMD_QUERY_MOVEMENT_HEART_RATE, ByteArray(0), "auto_sync_sports")
+                    }, 1400L)
+                    handler.postDelayed({
+                        if (WatchStateBus.connected) {
+                            pastHrAccumulator.clear()
+                            sendCommand(MoyoungProtocol.CMD_QUERY_PAST_HR_1, MoyoungProtocol.pastHrQueryPayload(0), "auto_past_hr")
+                        }
+                    }, 2100L)
                 }
                 if (WatchStateBus.waterIntervalMin > 0) {
                     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -1707,6 +1724,36 @@ class WatchBleService : Service() {
                     sendCommand(MoyoungProtocol.CMD_SYNC_PAST_SLEEP_AND_STEP, MoyoungProtocol.yesterdayStepsQueryPayload(), "init_yday_steps")
                 }
             }, 4200L)
+            handler.postDelayed({
+                if (WatchStateBus.connected) {
+                    sendCommand(MoyoungProtocol.CMD_SET_QUICK_VIEW, MoyoungProtocol.quickViewPayload(WatchStateBus.quickViewEnabled), "init_qv")
+                    sendCommand(MoyoungProtocol.CMD_SET_TIME_SYSTEM, MoyoungProtocol.timeSystemPayload(WatchStateBus.time24h), "init_ts")
+                    sendCommand(MoyoungProtocol.CMD_SET_DO_NOT_DISTURB_TIME, MoyoungProtocol.dndTimePayload(WatchStateBus.dndEnabled, WatchStateBus.dndStartHour, WatchStateBus.dndEndHour), "init_dnd")
+                    sendCommand(MoyoungProtocol.CMD_SET_SEDENTARY_REMINDER, MoyoungProtocol.sedentaryReminderPayload(WatchStateBus.sedentaryEnabled), "init_sed")
+                    sendCommand(MoyoungProtocol.CMD_SET_QUICK_VIEW_TIME, MoyoungProtocol.quickViewTimePayload(WatchStateBus.quickViewNightOff), "init_qvt")
+                    sendCommand(MoyoungProtocol.CMD_SET_STEP_LENGTH, MoyoungProtocol.stepLengthPayload(WatchStateBus.stepLengthCm), "init_stride")
+                    sendCommand(MoyoungProtocol.CMD_SET_METRIC_SYSTEM, MoyoungProtocol.metricSystemPayload(true), "init_metric")
+                    sendCommand(MoyoungProtocol.CMD_SET_BREATHING_LIGHT, MoyoungProtocol.breathingLightPayload(WatchStateBus.breathingLightEnabled), "init_blight")
+                }
+            }, 5000L)
+            handler.postDelayed({
+                if (WatchStateBus.connected) {
+                    pastHrAccumulator.clear()
+                    sendCommand(MoyoungProtocol.CMD_QUERY_PAST_HR_1, MoyoungProtocol.pastHrQueryPayload(0), "init_past_hr")
+                }
+            }, 5800L)
+            handler.postDelayed({
+                if (WatchStateBus.connected) {
+                    sendCommand(MoyoungProtocol.CMD_QUERY_MOVEMENT_HEART_RATE, ByteArray(0), "init_sports")
+                }
+            }, 6600L)
+            handler.postDelayed({
+                if (WatchStateBus.connected) {
+                    sendCommand(MoyoungProtocol.CMD_ADVANCED_QUERY, MoyoungProtocol.stressSyncPayload(0), "init_stress")
+                    lastAutoTelemetrySyncAt = System.currentTimeMillis()
+                    WatchStateBus.addLog("ok", "🤖 Auto-Pilot: Đã tự đồng bộ toàn bộ dữ liệu với FB058!")
+                }
+            }, 7400L)
             WatchStateBus.emitState()
         }
 

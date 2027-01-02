@@ -121,30 +121,35 @@
             </div>
           </div>
 
-          <div class="hero-meta-row">
-            <label class="mini-select-wrap">
-              <span>Dụng cụ</span>
-              <select id="equipmentSelect">
-                <option value="none">Không dụng cụ</option>
-                <option value="dumbbell">Tạ tay</option>
-                <option value="band">Dây kháng lực</option>
-              </select>
-            </label>
-            <label class="mini-select-wrap">
-              <span>Thời lượng</span>
-              <select id="durationSelect">
-                <option value="15">15 phút/buổi</option>
-                <option value="20">20 phút/buổi</option>
-                <option value="25" selected>25 phút/buổi</option>
-                <option value="30">30 phút/buổi</option>
-                <option value="40">40 phút/buổi</option>
-              </select>
-            </label>
-            <button id="kneeSafeToggle" class="toggle-chip" type="button">
-              <span>Êm gối</span>
-              <strong id="kneeSafeState">Tắt</strong>
-            </button>
-          </div>
+          <details class="clean-details hero-quick-details">
+            <summary>⚙️ Tùy chỉnh nhanh (Dụng cụ • Phút • Êm gối)</summary>
+            <div class="clean-details-body" style="padding:8px 10px 10px;">
+              <div class="hero-meta-row" style="margin-top:0;">
+                <label class="mini-select-wrap">
+                  <span>Dụng cụ</span>
+                  <select id="equipmentSelect">
+                    <option value="none">Không dụng cụ</option>
+                    <option value="dumbbell">Tạ tay</option>
+                    <option value="band">Dây kháng lực</option>
+                  </select>
+                </label>
+                <label class="mini-select-wrap">
+                  <span>Thời lượng</span>
+                  <select id="durationSelect">
+                    <option value="15">15 phút/buổi</option>
+                    <option value="20">20 phút/buổi</option>
+                    <option value="25" selected>25 phút/buổi</option>
+                    <option value="30">30 phút/buổi</option>
+                    <option value="40">40 phút/buổi</option>
+                  </select>
+                </label>
+                <button id="kneeSafeToggle" class="toggle-chip" type="button">
+                  <span>Êm gối</span>
+                  <strong id="kneeSafeState">Tắt</strong>
+                </button>
+              </div>
+            </div>
+          </details>
 
           <div class="hero-stats-grid">
             <div class="mini-stat">
@@ -165,7 +170,7 @@
 
           <div class="hero-cta-row">
             <button id="aiUpgradeBtn" class="btn btn-ai" type="button">
-              <span>✨ AI Nâng Cấp & Đẩy Lên Đồng Hồ</span>
+              <span>✨ AI Nâng Cấp</span>
             </button>
             <button id="startTodayBtn" class="btn btn-primary" type="button">
               <span>▶ Bắt đầu tập</span>
@@ -202,7 +207,7 @@
             <strong>🟢 Điểm Sẵn Sàng hôm nay</strong>
             <span id="readinessAdviceText">Kết nối FB058 để tính điểm hồi phục từ giấc ngủ, nhịp tim &amp; nước uống.</span>
           </div>
-          <button id="pushReadinessBtn" class="btn btn-ghost btn-xs" type="button">📡</button>
+          <button id="pushReadinessBtn" class="btn btn-ghost btn-xs hidden" type="button">📡</button>
         </div>
 
         <!-- Auto-Ticking 4 Daily Health Habits -->
@@ -229,10 +234,10 @@
           </div>
           <div class="day-summary-actions">
             <button id="openAddExerciseBtn" class="btn btn-outline btn-sm" type="button">+ Thêm bài</button>
-            <button id="pushDayToWatchBtn" class="btn btn-ghost btn-sm" type="button">📡 Đẩy FB058</button>
             <button id="toggleMoreDayActionsBtn" class="btn btn-ghost btn-sm" type="button">⋯ Thêm</button>
           </div>
           <div id="moreDayActionsRow" class="more-actions-drawer hidden">
+            <button id="pushDayToWatchBtn" class="btn btn-ghost btn-sm" type="button">📡 Đẩy lại FB058</button>
             <button id="openWarmupBtn" class="btn btn-outline btn-sm" type="button">🤸 Khởi động</button>
             <button id="openWatchFaceBtn" class="btn btn-ai btn-sm" type="button">🖼 Mặt đồng hồ</button>
             <button id="speakDayPlanBtn" class="btn btn-ghost btn-sm" type="button" title="Đọc giáo án hôm nay bằng giọng nói">🔊 Nghe lịch</button>
@@ -294,7 +299,7 @@
               <input id="bodyTargetWeightInput" type="number" step="0.5" min="35" max="180" placeholder="65" />
             </label>
           </div>
-          <button id="saveBodyMetricsBtn" class="btn btn-primary btn-xs" style="width:100%; margin-top:8px;" type="button">💾 Lưu chỉ số &amp; Đồng bộ vào chip FB058</button>
+          <button id="saveBodyMetricsBtn" class="btn btn-primary btn-xs" style="width:100%; margin-top:8px;" type="button">💾 Lưu chỉ số (Tự đồng bộ FB058)</button>
           <div class="macro-grid">
             <div class="macro-pill">
               <strong id="macroKcalVal">--</strong>
@@ -365,19 +370,24 @@
             <button class="prompt-chip" type="button" data-meal-name="Rau &amp; trái cây" data-meal-kcal="80" data-meal-pro="2">🥗 Rau / Quả</button>
             <button class="prompt-chip" type="button" data-meal-name="Phở / Bún" data-meal-kcal="450" data-meal-pro="25">🍜 Phở / Bún</button>
           </div>
-          <div class="meal-presets-row">
-            <button id="mealPresetCutBtn" class="btn btn-outline btn-xs" type="button">🥗 Mẫu Siết mỡ (~1550)</button>
-            <button id="mealPresetRecompBtn" class="btn btn-outline btn-xs" type="button">💪 Mẫu Tăng cơ (~1950)</button>
-            <button id="mealPresetLightBtn" class="btn btn-ghost btn-xs" type="button">🌿 Ăn nhẹ (~1350)</button>
-          </div>
-          <div class="meal-custom-row">
-            <input id="mealNameInput" type="text" placeholder="Tên món ăn..." />
-            <input id="mealKcalInput" type="number" min="10" max="3000" placeholder="Kcal" />
-            <input id="mealProInput" type="number" min="0" max="200" placeholder="Đạm(g)" />
-            <button id="addMealBtn" class="btn btn-primary btn-xs" type="button">+</button>
-          </div>
+          <details class="clean-details" style="margin-top:8px;">
+            <summary>➕ Gợi ý mẫu bữa &amp; Nhập món thủ công</summary>
+            <div class="clean-details-body">
+              <div class="meal-presets-row" style="margin-top:0;">
+                <button id="mealPresetCutBtn" class="btn btn-outline btn-xs" type="button">🥗 Mẫu Siết mỡ (~1550)</button>
+                <button id="mealPresetRecompBtn" class="btn btn-outline btn-xs" type="button">💪 Mẫu Tăng cơ (~1950)</button>
+                <button id="mealPresetLightBtn" class="btn btn-ghost btn-xs" type="button">🌿 Ăn nhẹ (~1350)</button>
+              </div>
+              <div class="meal-custom-row">
+                <input id="mealNameInput" type="text" placeholder="Tên món ăn..." />
+                <input id="mealKcalInput" type="number" min="10" max="3000" placeholder="Kcal" />
+                <input id="mealProInput" type="number" min="0" max="200" placeholder="Đạm(g)" />
+                <button id="addMealBtn" class="btn btn-primary btn-xs" type="button">+</button>
+              </div>
+            </div>
+          </details>
           <div id="mealLogList" class="meal-log-list"></div>
-          <button id="pushMealSummaryBtn" class="btn btn-outline btn-xs" style="width:100%; margin-top:8px;" type="button">📡 Đẩy tổng dinh dưỡng lên FB058</button>
+          <button id="pushMealSummaryBtn" class="btn btn-outline btn-xs hidden" style="width:100%; margin-top:8px;" type="button">📡 Đẩy tổng dinh dưỡng lên FB058</button>
         </div>
 
         <!-- Intermittent Fasting Fat-Loss Timer -->
@@ -399,7 +409,7 @@
               <option value="12">12:12 Nhẹ nhàng</option>
             </select>
             <button id="fastingToggleBtn" class="btn btn-primary btn-xs" type="button">▶ Bắt đầu nhịn</button>
-            <button id="fastingPushWatchBtn" class="btn btn-ghost btn-xs" type="button" title="Đẩy trạng thái lên FB058">📡</button>
+            <button id="fastingPushWatchBtn" class="btn btn-ghost btn-xs hidden" type="button" title="Đẩy trạng thái lên FB058">📡</button>
           </div>
         </div>
         </div><!-- /#planNutritionPane -->
@@ -419,7 +429,7 @@
             <h3 class="card-title" style="margin:0;">📊 Báo cáo Tuần (7 ngày)</h3>
             <div style="display:flex; gap:5px;">
               <button id="shareWeeklySummaryBtn" class="btn btn-ghost btn-xs" type="button">📤 Chia sẻ</button>
-              <button id="pushWeeklyReportBtn" class="btn btn-outline btn-xs" type="button">📡 Đẩy lên FB058</button>
+              <button id="pushWeeklyReportBtn" class="btn btn-outline btn-xs hidden" type="button">📡 Đẩy lên FB058</button>
             </div>
           </div>
           <div class="weekly-goal-row">
@@ -505,8 +515,8 @@
           </div>
           <div class="workout-watch-info">
             <div class="ww-label">Đang hiển thị trên đồng hồ</div>
-            <div class="ww-status" id="wwPushStatus">Mỗi khi chuyển hiệp, app sẽ đẩy & rung FB058.</div>
-            <div class="ww-actions">
+            <div class="ww-status" id="wwPushStatus">⚡ Tự động đẩy bài &amp; đo nhịp tim lên FB058 (chạm đồng hồ nhỏ để gửi lại).</div>
+            <div class="ww-actions hidden">
               <button id="repushCurrentBtn" class="btn btn-outline btn-xs" type="button">Đẩy lại lên đồng hồ</button>
               <button id="simHrBtn" class="btn btn-ghost btn-xs" type="button">Đo nhịp tim</button>
             </div>
@@ -548,8 +558,8 @@
             </div>
           </div>
 
-          <p class="player-tip" id="playerTip">Hạ chậm 2 giây, đẩy mạnh lên, giữ thân thẳng.</p>
-          <button id="speakTipBtn" class="btn btn-ghost btn-xs" type="button" style="margin-bottom:6px;">🔊 Đọc kỹ thuật động tác</button>
+          <p class="player-tip" id="playerTip" title="Chạm để nghe đọc kỹ thuật">Hạ chậm 2 giây, đẩy mạnh lên, giữ thân thẳng.</p>
+          <button id="speakTipBtn" class="btn btn-ghost btn-xs hidden" type="button" style="margin-bottom:6px;">🔊 Đọc kỹ thuật động tác</button>
 
           <div class="player-next-preview" id="playerNextPreview">Tiếp theo: Nhún tay sau trên ghế</div>
 
@@ -608,21 +618,14 @@
           <button id="clearChatBtn" class="chip-icon-btn" type="button" title="Xóa lịch sử trò chuyện AI">🗑</button>
         </div>
 
-        <div class="ai-pro-bar">
-          <button id="askGeminiProAppBtn" class="btn btn-outline btn-xs" type="button" style="flex:1;">✨ Hỏi trên app Gemini Pro</button>
-          <button id="quickScanMealBtn" class="btn btn-ghost btn-xs" type="button">📷 Quét ảnh món ăn</button>
-        </div>
+        <button id="quickScanMealBtn" class="btn btn-ghost btn-xs hidden" type="button">📷 Quét ảnh món ăn</button>
 
         <div class="chip-scroll">
-          <button class="prompt-chip" type="button" data-prompt="Đánh giá sức khỏe hôm nay dựa trên chỉ số đồng hồ và dinh dưỡng của tôi">🩺 Đánh giá sức khỏe hôm nay</button>
-          <button class="prompt-chip" type="button" data-prompt="Gợi ý bữa tối giảm mỡ giữ cơ dựa trên calo và đạm còn lại hôm nay">🍽 Gợi ý bữa tối giữ cơ</button>
-          <button class="prompt-chip" type="button" data-prompt="Tư vấn cách tập tại nhà hiệu quả khi đang nhịn ăn 16:8">⏳ Tập khi nhịn ăn 16:8</button>
+          <button id="askGeminiProAppBtn" class="prompt-chip prompt-chip-pro" type="button">✨ Hỏi trên Gemini Pro</button>
+          <button class="prompt-chip" type="button" data-prompt="Đánh giá sức khỏe hôm nay dựa trên chỉ số đồng hồ và dinh dưỡng của tôi">🩺 Đánh giá hôm nay</button>
+          <button class="prompt-chip" type="button" data-prompt="Gợi ý bữa tối giảm mỡ giữ cơ dựa trên calo và đạm còn lại hôm nay">🍽 Gợi ý bữa tối</button>
           <button class="prompt-chip" type="button" data-prompt="Nâng độ khó +1 cấp để đốt mỡ mạnh hơn">⚡ Nâng độ khó +1</button>
-          <button class="prompt-chip" type="button" data-prompt="Tôi hơi đau gối, đổi toàn bộ bài không nhảy">🦵 Êm gối</button>
-          <button class="prompt-chip" type="button" data-prompt="Rút gọn buổi tập còn 15 phút">⏱ Còn 15 phút</button>
-          <button class="prompt-chip" type="button" data-prompt="Tăng thêm bài bụng và ngực">🔥 Bụng & ngực</button>
-          <button class="prompt-chip" type="button" data-prompt="Chuyển giáo án sang tập có tạ tay">🏋️ Thêm tạ tay</button>
-          <button class="prompt-chip" type="button" data-prompt="Hôm nay hơi mệt, hạ nhẹ bài tập">😴 Hạ nhẹ</button>
+          <button class="prompt-chip" type="button" data-prompt="Tôi hơi đau gối, đổi toàn bộ bài không nhảy">🦵 Êm gối / Đau khớp</button>
         </div>
 
         <div id="chatMessages" class="chat-box"></div>
@@ -690,21 +693,36 @@
           </div>
         </div>
 
-        <!-- 1-Tap Automation Scenes -->
-        <div class="scene-grid">
-          <button id="sceneMorningBtn" class="scene-btn morning" type="button">
-            <strong>☀ Sáng</strong>
-            <span>Đồng bộ + Pin</span>
-          </button>
-          <button id="sceneWorkoutBtn" class="scene-btn workout" type="button">
-            <strong>🔥 Tập ngay</strong>
-            <span>Đo tim + Nhạc</span>
-          </button>
-          <button id="sceneSleepBtn" class="scene-btn sleep" type="button">
-            <strong>🌙 Đi ngủ</strong>
-            <span>DND + Hít thở</span>
-          </button>
+        <!-- 24/7 Zero-Tap Auto-Pilot Status Banner (v4.5.0) -->
+        <div id="autoPilotBanner" class="autopilot-banner">
+          <span class="autopilot-dot" aria-hidden="true"></span>
+          <div style="flex:1; min-width:0;">
+            <strong>🤖 Tự động hóa 24/7: Đang bật</strong>
+            <div class="setting-sub">Tự đồng bộ giờ, bước, tim, ngủ, stress, thời tiết, nhạc, Maps &amp; giáo án</div>
+          </div>
+          <span id="autoPilotLastSync" class="inline-tag">Tự động</span>
         </div>
+
+        <!-- 1-Tap Automation Scenes (Collapsed for clean UI) -->
+        <details class="clean-details" style="margin-bottom:10px;">
+          <summary>⚡ Kịch bản 1 chạm (Sáng • Tập • Ngủ)</summary>
+          <div class="clean-details-body">
+            <div class="scene-grid" style="margin-bottom:0;">
+              <button id="sceneMorningBtn" class="scene-btn morning" type="button">
+                <strong>☀ Sáng</strong>
+                <span>Đồng bộ + Pin</span>
+              </button>
+              <button id="sceneWorkoutBtn" class="scene-btn workout" type="button">
+                <strong>🔥 Tập ngay</strong>
+                <span>Đo tim + Nhạc</span>
+              </button>
+              <button id="sceneSleepBtn" class="scene-btn sleep" type="button">
+                <strong>🌙 Đi ngủ</strong>
+                <span>DND + Hít thở</span>
+              </button>
+            </div>
+          </div>
+        </details>
 
         <!-- Tab 4 Category Quick-Filter Pills -->
         <div id="watchFilterBar" class="watch-filter-bar" role="tablist" aria-label="Lọc mục đồng hồ">
@@ -743,8 +761,6 @@
             </div>
           </div>
           <div class="sensor-controls-row">
-            <button id="syncAllWatchBtn" class="btn btn-primary btn-xs" type="button">⚡ Đồng bộ tất cả</button>
-            <button id="readStepsBtn" class="btn btn-ghost btn-xs" type="button">↻ Đọc bước &amp; Pin</button>
             <button id="toggleDynamicHrBtn" class="btn btn-ai btn-xs" type="button">Đo tim liên tục</button>
             <select id="autoHrSelect" class="time-input" title="Tự đo nhịp tim định kỳ">
               <option value="0">Tự đo: Tắt</option>
@@ -758,6 +774,10 @@
           <details class="clean-details">
             <summary>📈 Biểu đồ chi tiết, Bước 7 ngày &amp; Stress</summary>
             <div class="clean-details-body">
+              <div class="wf-actions-row" style="margin-bottom:8px;">
+                <button id="syncAllWatchBtn" class="btn btn-primary btn-xs" type="button">⚡ Đồng bộ lại tất cả</button>
+                <button id="readStepsBtn" class="btn btn-ghost btn-xs" type="button">↻ Đọc bước &amp; Pin</button>
+              </div>
               <div class="charts-grid" style="margin-top:0;">
                 <div class="chart-box">
                   <div class="chart-head">
@@ -834,9 +854,14 @@
             </label>
           </div>
           <button id="startStopWalkBtn" class="btn btn-primary btn-xs" style="width:100%; margin-top:4px;" type="button">▶ Ghi đi bộ ngay</button>
-          <div id="walkHistoryList" class="walk-hist-list"></div>
-          <button id="queryWatchSportsBtn" class="btn btn-outline btn-xs" style="width:100%; margin-top:8px;" type="button">↻ Kéo buổi thể thao ghi trên FB058 (CMD 55)</button>
-          <div id="watchSportsList" class="walk-hist-list"></div>
+          <details class="clean-details">
+            <summary>📜 Lịch sử đi bộ &amp; Thể thao trên FB058</summary>
+            <div class="clean-details-body">
+              <div id="walkHistoryList" class="walk-hist-list"></div>
+              <button id="queryWatchSportsBtn" class="btn btn-outline btn-xs" style="width:100%; margin-top:8px;" type="button">↻ Kéo buổi thể thao ghi trên FB058 (CMD 55)</button>
+              <div id="watchSportsList" class="walk-hist-list"></div>
+            </div>
+          </details>
         </div>
 
         <!-- 2-Way Music Control Card -->
@@ -866,11 +891,16 @@
               <span class="slider"></span>
             </label>
           </div>
-          <div class="wf-actions-row" style="margin-top:8px;">
-            <button id="pushMusicBtn" class="btn btn-ai btn-xs" type="button">↻ Đọc &amp; Đẩy lên màn Nhạc</button>
-            <button id="pushMusicNotifBtn" class="btn btn-outline btn-xs" type="button">💬 Đẩy dạng thông báo</button>
-          </div>
-          <div id="musicHintText" class="setting-sub" style="margin-top:6px;">Mở mục Nhạc (🎵) trên đồng hồ FB058 để xem tên bài &amp; bấm chuyển bài 2 chiều.</div>
+          <details class="clean-details">
+            <summary>⚙️ Đồng bộ nhạc thủ công (khi cần)</summary>
+            <div class="clean-details-body">
+              <div class="wf-actions-row">
+                <button id="pushMusicBtn" class="btn btn-ai btn-xs" type="button">↻ Đọc &amp; Đẩy lên màn Nhạc</button>
+                <button id="pushMusicNotifBtn" class="btn btn-outline btn-xs" type="button">💬 Đẩy dạng thông báo</button>
+              </div>
+              <div id="musicHintText" class="setting-sub" style="margin-top:6px;">Mở mục Nhạc (🎵) trên đồng hồ FB058 để xem tên bài &amp; bấm chuyển bài 2 chiều.</div>
+            </div>
+          </details>
         </div>
 
         <!-- Google Maps Turn-by-Turn Navigation Card -->
@@ -908,10 +938,15 @@
               <span class="slider"></span>
             </label>
           </div>
-          <div class="wf-actions-row">
-            <button id="testMapsLeftBtn" class="btn btn-outline btn-xs" type="button">⬅ Thử Trái (1 rung)</button>
-            <button id="testMapsBtn" class="btn btn-outline btn-xs" type="button">➡ Thử Phải (2 rung)</button>
-          </div>
+          <details class="clean-details">
+            <summary>🧪 Thử rung dẫn đường</summary>
+            <div class="clean-details-body">
+              <div class="wf-actions-row">
+                <button id="testMapsLeftBtn" class="btn btn-outline btn-xs" type="button">⬅ Thử Trái (1 rung)</button>
+                <button id="testMapsBtn" class="btn btn-outline btn-xs" type="button">➡ Thử Phải (2 rung)</button>
+              </div>
+            </div>
+          </details>
         </div>
 
         <!-- Live Weather Sync Card (Open-Meteo -> MoYoung V2) -->
@@ -941,7 +976,7 @@
         <div class="card" data-wcat="health">
           <div class="section-head" style="margin:0 0 8px;">
             <h3 class="card-title" style="margin:0;">😴 Giấc ngủ &amp; Hồi phục AI</h3>
-            <button id="syncSleepBtn" class="btn btn-outline btn-xs" type="button">↻ Đồng bộ ngủ</button>
+            <button id="syncSleepBtn" class="btn btn-outline btn-xs hidden" type="button">↻ Đồng bộ ngủ</button>
           </div>
           <div class="sleep-summary-box">
             <div class="nav-instr" id="sleepTotalText">Chưa có dữ liệu giấc ngủ</div>
@@ -1060,13 +1095,8 @@
 
           <div class="watch-actions-grid">
             <button id="connectBleBtn" class="btn btn-primary btn-sm" type="button">📶 Kết nối FB058</button>
-            <button id="connectBleAllBtn" class="btn btn-outline btn-sm" type="button">🔍 Quét mọi BLE</button>
-            <button id="enableNotifBtn" class="btn btn-ai btn-sm" type="button" style="grid-column: 1 / -1;">🔔 Bật chuyển tiếp Zalo / SMS / Cuộc gọi (Thay Da Fit)</button>
-            <button id="testPushBtn" class="btn btn-ghost btn-sm" type="button">✨ Gửi thử thông báo</button>
             <button id="findWatchBtn" class="btn btn-ghost btn-sm" type="button">📳 Tìm đồng hồ</button>
-            <button id="syncTimeBtn" class="btn btn-ghost btn-sm" type="button">🕒 Đồng bộ giờ</button>
-            <button id="watchTabFaceBtn" class="btn btn-ghost btn-sm" type="button">🖼 Ảnh lịch tuần</button>
-            <button id="openRemoteCameraBtn" class="btn btn-ai btn-sm" type="button" style="grid-column: 1 / -1;">📸 Chụp ảnh từ xa bằng FB058 (Lắc cổ tay / Chạm màn)</button>
+            <button id="enableNotifBtn" class="btn btn-ai btn-sm" type="button" style="grid-column: 1 / -1;">🔔 Bật chuyển tiếp Zalo / SMS / Cuộc gọi (Thay Da Fit)</button>
           </div>
           <button id="disconnectBleBtn" class="btn btn-danger btn-sm hidden" style="width:100%; margin-top:8px;" type="button">Ngắt kết nối BLE</button>
           <div id="scannedDevicesList" class="scanned-list hidden"></div>
@@ -1081,8 +1111,15 @@
             </label>
           </div>
           <details class="clean-details">
-            <summary>⚙️ Tùy chỉnh phần cứng FB058 &amp; Ghi chú nhanh</summary>
+            <summary>⚙️ Công cụ phụ &amp; Tùy chỉnh phần cứng FB058</summary>
             <div class="clean-details-body">
+              <div class="watch-actions-grid" style="margin-bottom:10px;">
+                <button id="connectBleAllBtn" class="btn btn-outline btn-sm" type="button">🔍 Quét mọi BLE</button>
+                <button id="syncTimeBtn" class="btn btn-ghost btn-sm" type="button">🕒 Đồng bộ giờ</button>
+                <button id="testPushBtn" class="btn btn-ghost btn-sm" type="button">✨ Gửi thử</button>
+                <button id="watchTabFaceBtn" class="btn btn-ghost btn-sm" type="button">🖼 Ảnh lịch tuần</button>
+                <button id="openRemoteCameraBtn" class="btn btn-ai btn-sm" type="button" style="grid-column: 1 / -1;">📸 Chụp ảnh từ xa bằng FB058</button>
+              </div>
               <div class="setting-row" style="border-top:none; padding-top:0;">
                 <div>
                   <div class="setting-name">🛡 Lọc thông báo thông minh</div>
@@ -1286,7 +1323,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <button class="version-badge version-btn" id="appVersionLabel" type="button" title="Xem tính năng bản v4.4.0 Gemini Pro">v4.4.0 Gemini Pro ℹ</button>
+            <button class="version-badge version-btn" id="appVersionLabel" type="button" title="Xem tính năng bản v4.5.0 Auto-Pilot">v4.5.0 Auto-Pilot ℹ</button>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>
@@ -1741,10 +1778,11 @@
   <div id="whatsNewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card modal-compact">
       <div class="modal-head">
-        <h3>✨ GOOJODOQ AI Fit v4.4.0 Gemini Pro</h3>
+        <h3>✨ GOOJODOQ AI Fit v4.5.0 Auto-Pilot</h3>
         <button class="modal-close" type="button" data-close-modal="whatsNewModal">×</button>
       </div>
       <div class="whatsnew-list">
+        <div>• <strong>Tự động hóa 24/7 &amp; Giao diện siêu gọn (v4.5.0):</strong> Cắt giảm ~60% nút thừa, tự đồng bộ ngầm giấc ngủ/stress/thể thao/lịch sử tim khi kết nối &amp; mỗi 20 phút, tự đẩy FB058 khi sửa bài, thêm bữa ăn hoặc đổi hồ sơ</div>
         <div>• <strong>Trợ Lý Gemini Pro &amp; Vision (v4.4.0):</strong> Chọn model Gemini 2.5 Pro/Flash/Flash-Lite, nhớ hội thoại nhiều lượt, quét ảnh bữa ăn tự tính Calo/Đạm + lưu 1 chạm, 3 phong cách HLV, và nút 1 chạm copy toàn bộ hồ sơ FB058 mở thẳng app Gemini Pro</div>
         <div>• <strong>Giao diện mượt chuẩn iPhone (v4.2.0):</strong> Kính mờ Liquid Glass, thanh tab &amp; sub-tab trượt lò xo, vuốt trái/phải đổi tab, thông báo Dynamic Island, Bottom Sheet trượt êm, công tắc iOS &amp; rung Taptic nhẹ</div>
         <div>• <strong>Sửa triệt để lỗi mất chữ &amp; che icon (v4.1.1):</strong> Hiển thị trọn vẹn tin nhắn Trợ Lý AI, bỏ thanh nhập nổi che chữ và cố định thanh tab trên cùng không bị cắt icon</div>

@@ -3876,3 +3876,54 @@ button, a, label, summary, input, select {
   color: #fca5a5;
   font-weight: 700;
 }
+
+/* ==================== v4.5.0 — ZERO-TAP AUTO-PILOT & MINIMALIST UI ==================== */
+.autopilot-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 13px;
+  margin-bottom: 10px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(20, 184, 166, 0.14), rgba(34, 197, 94, 0.08));
+  border: 0.5px solid rgba(45, 212, 191, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.autopilot-banner strong {
+  display: block;
+  font-size: 0.78rem;
+  color: #f0fdfa;
+}
+
+.autopilot-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.85);
+  flex-shrink: 0;
+  animation: autoPilotPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes autoPilotPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.25); opacity: 0.65; }
+}
+
+.hero-quick-details {
+  margin-top: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.prompt-chip-pro {
+  background: linear-gradient(135deg, rgba(20, 184, 166, 0.22), rgba(99, 102, 241, 0.22));
+  border-color: rgba(45, 212, 191, 0.45);
+  color: #f0fdfa;
+}
+
+#playerTip,
+#workoutWatchPreview,
+.sleep-summary-box {
+  cursor: pointer;
+}

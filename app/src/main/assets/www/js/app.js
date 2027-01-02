@@ -12,6 +12,11 @@
   let logsExpanded = false;
   let toastTimer = null;
   let toastHideTimer = null;
+  let autoSyncTimer = null;
+  let autoNutrTimer = null;
+  let lastAutoSyncLabel = '';
+  let wasBleConnected = false;
+  let lastFgWatchSyncAt = 0;
   let lastReminderKey = '';
   let simulatedHr = null;
   let currentMainTab = 'tab-plan';
@@ -64,6 +69,68 @@
     } catch (e) {
       return '';
     }
+  }
+
+  function updateAutoSyncBadge(statusText) {
+    if (statusText) lastAutoSyncLabel = statusText;
+    const text = lastAutoSyncLabel || (Store.getState().profile.autoPushWatch ? '⚡ Tự động: Bật' : 'Tự động: Tắt');
+    if ($('autoPushBadge')) $('autoPushBadge').textContent = text;
+    if ($('autoPilotLastSync')) $('autoPilotLastSync').textContent = text;
+  }
+
+  function scheduleAutoDayPush(reason, delayMs) {
+    const st = Store.getState();
+    if (!st.profile.autoPushWatch) return;
+    const ws = Watch.getStatus();
+    if (!ws.bleConnected && ws.notifPermission !== 'granted') return;
+    clearTimeout(autoSyncTimer);
+    updateAutoSyncBadge('🔄 Đang đồng bộ...');
+    autoSyncTimer = setTimeout(async () => {
+      try {
+        const cur = Store.getState();
+        const day = cur.weekPlan[cur.selectedDayIndex] || cur.weekPlan[0];
+        if (!day) return;
+        const stats = Store.estimateDayStats(day);
+        const first = day.exercises[0];
+        await Watch.pushToWatch({
+          title: day.shortLabel + ': ' + day.title,
+          body: formatDayWatchList(day),
+          header: 'TỰ ĐỘNG • ' + day.shortLabel,
+          screenTitle: day.title,
+          line1: day.exercises.length + ' bài • ~' + stats.totalMin + ' phút',
+          line2: first ? ('1. ' + shortenExName(first.name)) : 'Sẵn sàng tập',
+          kind: 'workout'
+        });
+        const hm = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+        updateAutoSyncBadge('✓ Đã đồng bộ ' + hm);
+      } catch (e) {
+        updateAutoSyncBadge('⚡ Tự động: Bật');
+      }
+    }, delayMs || 1800);
+  }
+
+  function scheduleAutoNutritionPush() {
+    const st = Store.getState();
+    if (!st.profile.autoPushWatch) return;
+    const ws = Watch.getStatus();
+    if (!ws.bleConnected && ws.notifPermission !== 'granted') return;
+    clearTimeout(autoNutrTimer);
+    autoNutrTimer = setTimeout(() => {
+      try {
+        const meals = getTodayMeals();
+        const targets = getMacroTargets();
+        const kcal = meals.reduce((s, x) => s + (Number(x.kcal) || 0), 0);
+        const pro = meals.reduce((s, x) => s + (Number(x.protein) || 0), 0);
+        Watch.pushToWatch({
+          title: '🍽 Dinh dưỡng hôm nay',
+          body: kcal + '/' + targets.kcal + ' kcal • Đạm ' + pro + '/' + targets.protein + 'g',
+          header: 'DINH DƯỠNG',
+          kind: 'workout'
+        });
+        const hm = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+        updateAutoSyncBadge('✓ Đã đồng bộ ' + hm);
+      } catch (e) { /* ignore */ }
+    }, 2200);
   }
 
   function iosHaptic(ms) {
@@ -317,7 +384,10 @@
     $('statStreak').textContent = String(Store.getStreakDays(st.workoutLogs));
     $('statSessions').textContent = String(st.workoutLogs.length);
     $('statTodayKcal').textContent = '~' + dayStats.totalKcal;
-    $('autoPushBadge').textContent = 'Tự đẩy FB058: ' + (profile.autoPushWatch ? 'Bật' : 'Tắt');
+    $('autoPushBadge').textContent = lastAutoSyncLabel || ('⚡ Tự đồng bộ: ' + (profile.autoPushWatch ? 'Bật' : 'Tắt'));
+    if ($('autoPilotLastSync')) {
+      $('autoPilotLastSync').textContent = lastAutoSyncLabel || (profile.autoPushWatch ? 'Tự động' : 'Tắt');
+    }
 
     // Completed day keys this week
     const doneDays = new Set();
@@ -910,6 +980,7 @@
           st.weekPlan[st.selectedDayIndex].exercises.push(item);
           Store.saveState(st);
           renderPlanTab();
+          scheduleAutoDayPush('add_ex');
           showToast('Đã thêm "' + item.name + '" vào ' + st.weekPlan[st.selectedDayIndex].shortLabel);
         }
         closeModal('addExerciseModal');
@@ -1456,6 +1527,7 @@
         Store.saveState(cur);
         renderDailyMeals();
         renderDailyHabits();
+        scheduleAutoNutritionPush();
         renderChat();
         iosHaptic(18);
         showToast('🍽 Đã lưu "' + msg.detectedMeal.name + '" vào Nhật ký bữa ăn!');
@@ -2501,6 +2573,7 @@
     list.push({ name: name, kcal: Math.max(0, Number(kcal) || 0), protein: Math.max(0, Number(protein) || 0), t: Date.now() });
     saveTodayMeals(list);
     renderDailyMeals();
+    scheduleAutoNutritionPush();
     showToast('🍽 Đã thêm ' + name + ' (+' + kcal + ' kcal / +' + protein + 'g đạm)!');
   }
 
@@ -4880,6 +4953,7 @@
           dst.isRest = false;
           Store.saveState(st);
           renderPlanTab();
+          scheduleAutoDayPush('clone_day');
           if (Watch.vibratePhone) Watch.vibratePhone(30);
           showToast('📑 Đã chép giáo án sang ' + dst.shortLabel + '!');
         }
@@ -4928,6 +5002,7 @@
           day.exercises = ids.map((id) => Store.buildItem(id)).filter(Boolean);
           Store.saveState(st);
           renderPlanTab();
+          scheduleAutoDayPush('rest_off');
           if (Watch.vibratePhone) Watch.vibratePhone(30);
           showToast('🔥 Đã bật lại ngày tập cho ' + day.shortLabel + '!');
         } else {
@@ -5465,8 +5540,48 @@
       $('toggleLogsBtn').setAttribute('aria-expanded', String(logsExpanded));
     });
 
+    // Zero-tap convenience gestures replacing hidden manual push buttons
+    if ($('workoutWatchPreview')) {
+      $('workoutWatchPreview').addEventListener('click', () => {
+        if ($('repushCurrentBtn')) $('repushCurrentBtn').click();
+      });
+    }
+    if ($('playerTip')) {
+      $('playerTip').addEventListener('click', () => {
+        if ($('speakTipBtn')) $('speakTipBtn').click();
+      });
+    }
+    const sleepSummaryBox = document.querySelector('.sleep-summary-box');
+    if (sleepSummaryBox) {
+      sleepSummaryBox.addEventListener('click', () => {
+        if (Watch.syncSleep) {
+          Watch.syncSleep();
+          iosHaptic(12);
+          showToast('↻ Đang kéo dữ liệu giấc ngủ từ FB058...');
+        }
+      });
+    }
+
     // Live WatchSync subscriptions
     Watch.onStatus(() => {
+      const ws = Watch.getStatus();
+      const nowConnected = Boolean(ws.bleConnected);
+      if (nowConnected && !wasBleConnected) {
+        const bm = loadBodyMetrics();
+        const p = Store.getState().profile || {};
+        if (Watch.syncUserInfoToWatch && (bm.height || p.heightCm) && (bm.weight || p.weightKg)) {
+          Watch.syncUserInfoToWatch(
+            Math.round(Number(bm.height || p.heightCm || 170)),
+            Math.round(Number(bm.weight || p.weightKg || 70)),
+            Number(bm.age || p.age || 25),
+            (bm.gender || p.gender) === 'female'
+          );
+        }
+        const hm = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+        updateAutoSyncBadge('✓ Kết nối & đồng bộ ' + hm);
+        scheduleAutoDayPush('ble_connect', 2800);
+      }
+      wasBleConnected = nowConnected;
       renderHeader();
       renderWatchMirrors();
       renderWatchTab();
@@ -5590,6 +5705,13 @@
       if (document.visibilityState === 'visible') {
         checkAppUpdate(false);
         autoPushTodayIfNewDay();
+        const ws = Watch.getStatus();
+        if (ws.bleConnected && Date.now() - lastFgWatchSyncAt > 10 * 60 * 1000 && Watch.syncAll) {
+          lastFgWatchSyncAt = Date.now();
+          Watch.syncAll();
+          const hm = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+          updateAutoSyncBadge('✓ Tự đồng bộ ' + hm);
+        }
       }
     });
     setInterval(() => checkAppUpdate(false), 45000);
