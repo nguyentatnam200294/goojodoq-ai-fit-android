@@ -81,6 +81,7 @@
     walkPaceText: '',
     walkRoute: [],
     pastHrSamples: [],
+    yesterdaySteps: 0,
     scannedDevices: [],
     listeners: new Set(),
     logListeners: new Set()
@@ -202,6 +203,7 @@
           if (Array.isArray(parsedHr)) state.pastHrSamples = parsedHr;
         } catch (e) { /* ignore */ }
       }
+      state.yesterdaySteps = Number(s.yesterdaySteps) || 0;
       state.scannedDevices = Array.isArray(s.scannedDevices) ? s.scannedDevices : [];
       emit();
     } catch (e) {
@@ -297,6 +299,7 @@
       walkPaceText: state.walkPaceText,
       walkRoute: state.walkRoute,
       pastHrSamples: state.pastHrSamples,
+      yesterdaySteps: state.yesterdaySteps,
       scannedDevices: state.scannedDevices,
       isSecure: true,
       supportsBle: hasNative(),
@@ -570,6 +573,12 @@
     if (hasNative()) global.AndroidWatch.requestLocationPermission();
   }
 
+  function syncAllWatch() {
+    if (!hasNative()) return { ok: false, message: 'Cần app Android APK.' };
+    global.AndroidWatch.syncAllWatch();
+    return { ok: true, message: '⚡ Đang đồng bộ toàn bộ dữ liệu với FB058!' };
+  }
+
   const cameraShutterListeners = new Set();
   const cameraClosedListeners = new Set();
   global.onNativeWatchShutter = function () {
@@ -769,6 +778,7 @@
     setAntiLostEnabled: setAntiLostEnabled,
     setGpsWalkEnabled: setGpsWalkEnabled,
     requestLocationPermission: requestLocationPermission,
+    syncAllWatch: syncAllWatch,
     onCameraShutter: onCameraShutter,
     onCameraClosed: onCameraClosed,
     openGoogleMapsNav: openGoogleMapsNav,

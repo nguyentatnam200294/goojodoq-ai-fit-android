@@ -268,6 +268,15 @@
               <div class="chart-head"><span>Protein (đạm)</span><strong id="mealProteinProgressText">0 / 120g</strong></div>
               <div class="meal-bar-track"><div id="mealProteinFill" class="meal-bar-fill pro" style="width:0%"></div></div>
             </div>
+            <div class="meal-bar-row">
+              <div class="chart-head"><span>💧 Nước uống hôm nay</span><strong id="waterProgressText">0 / 2500 ml</strong></div>
+              <div class="meal-bar-track"><div id="waterBarFill" class="meal-bar-fill water" style="width:0%"></div></div>
+              <div class="water-quick-row">
+                <button id="addWater250Btn" class="btn btn-outline btn-xs" type="button">+250ml</button>
+                <button id="addWater500Btn" class="btn btn-outline btn-xs" type="button">+500ml</button>
+                <button id="subWater250Btn" class="btn btn-ghost btn-xs" type="button">-250ml</button>
+              </div>
+            </div>
           </div>
           <div class="chip-scroll" style="margin:8px 0 6px;">
             <button class="prompt-chip" type="button" data-meal-name="Cơm trắng" data-meal-kcal="200" data-meal-pro="4">🍚 Cơm (+200)</button>
@@ -297,6 +306,7 @@
           <svg id="weeklyBarsSvg" viewBox="0 0 210 66" class="weekly-svg"></svg>
           <div class="setting-sub" id="weeklyStatsText" style="margin-top:6px;">0 buổi tập • 0 phút • ~0 kcal</div>
           <div class="setting-sub" id="weeklyVerdictText" style="margin-top:3px; color:#6ee7b7;">Hoàn thành buổi tập đầu tiên để AI đánh giá tiến độ tuần nhé!</div>
+          <div id="badgesShelf" class="badges-shelf"></div>
         </div>
 
         <!-- Upgrade history -->
@@ -436,6 +446,8 @@
         </div>
 
         <div class="chip-scroll">
+          <button class="prompt-chip" type="button" data-prompt="Đánh giá sức khỏe hôm nay dựa trên chỉ số đồng hồ và dinh dưỡng của tôi">🩺 Đánh giá sức khỏe hôm nay</button>
+          <button class="prompt-chip" type="button" data-prompt="Gợi ý bữa tối giảm mỡ giữ cơ dựa trên calo và đạm còn lại hôm nay">🍽 Gợi ý bữa tối giữ cơ</button>
           <button class="prompt-chip" type="button" data-prompt="Nâng độ khó +1 cấp để đốt mỡ mạnh hơn">⚡ Nâng độ khó +1</button>
           <button class="prompt-chip" type="button" data-prompt="Tôi hơi đau gối, đổi toàn bộ bài không nhảy">🦵 Êm gối</button>
           <button class="prompt-chip" type="button" data-prompt="Rút gọn buổi tập còn 15 phút">⏱ Còn 15 phút</button>
@@ -526,7 +538,8 @@
             </div>
           </div>
           <div class="sensor-controls-row">
-            <button id="readStepsBtn" class="btn btn-ghost btn-xs" type="button">↻ Đọc bước & Pin</button>
+            <button id="syncAllWatchBtn" class="btn btn-primary btn-xs" type="button">⚡ Đồng bộ tất cả</button>
+            <button id="readStepsBtn" class="btn btn-ghost btn-xs" type="button">↻ Đọc bước &amp; Pin</button>
             <button id="toggleDynamicHrBtn" class="btn btn-ai btn-xs" type="button">Đo tim liên tục</button>
             <select id="autoHrSelect" class="time-input" title="Tự đo nhịp tim định kỳ">
               <option value="0">Tự đo: Tắt</option>
@@ -923,7 +936,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <span class="version-badge" id="appVersionLabel">v2.6.0 Native</span>
+            <span class="version-badge" id="appVersionLabel">v2.7.0 Native</span>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>

@@ -651,6 +651,11 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         }
 
         @JavascriptInterface
+        fun syncAllWatch() {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SYNC_ALL)
+        }
+
+        @JavascriptInterface
         fun openGoogleMapsNav(destination: String) {
             runOnUiThread {
                 val dest = destination.trim().ifEmpty { "Phòng gym gần đây" }

@@ -34,6 +34,8 @@ object MoyoungProtocol {
     const val CMD_QUERY_TIMING_MEASURE_HR = 47
     const val CMD_SYNC_TIME = 49
     const val CMD_SYNC_SLEEP = 50
+    const val CMD_SYNC_PAST_SLEEP_AND_STEP = 51
+    const val ARG_SYNC_YESTERDAY_STEPS = 1
     const val CMD_QUERY_PAST_HR_1 = 53
     const val CMD_SEND_MESSAGE = 65
     const val CMD_SET_WEATHER_FUTURE = 66
@@ -187,6 +189,9 @@ object MoyoungProtocol {
 
     /** CMD_QUERY_PAST_HR_1 (53): [index] (0..7) */
     fun pastHrQueryPayload(index: Int = 0): ByteArray = byteArrayOf((index and 0xFF).toByte())
+
+    /** CMD_SYNC_PAST_SLEEP_AND_STEP (51): [1] query yesterday's steps triple. */
+    fun yesterdayStepsQueryPayload(): ByteArray = byteArrayOf(ARG_SYNC_YESTERDAY_STEPS.toByte())
 
     /** Map Open-Meteo WMO weather code to MoYoung condition ID. */
     fun wmoToMoyoungWeather(wmo: Int): Int = when (wmo) {
@@ -415,6 +420,7 @@ object MoyoungProtocol {
         object CameraClosed : WatchEvent()
         data class SleepData(val summary: SleepSummary) : WatchEvent()
         data class PastHeartRate(val packetIndex: Int, val samples: List<Int>) : WatchEvent()
+        data class YesterdaySteps(val steps: Int, val distanceM: Int, val calories: Int) : WatchEvent()
         data class RawFrame(val cmd: Int, val payload: ByteArray) : WatchEvent()
     }
 
@@ -476,6 +482,11 @@ object MoyoungProtocol {
             CMD_SYNC_SLEEP -> {
                 val summary = parseSleepPayload(payload)
                 if (summary != null) WatchEvent.SleepData(summary) else WatchEvent.RawFrame(cmd, payload)
+            }
+            CMD_SYNC_PAST_SLEEP_AND_STEP -> {
+                val snap = parseStepsCharacteristic(payload)
+                if (snap != null) WatchEvent.YesterdaySteps(snap.steps, snap.distanceM, snap.calories)
+                else WatchEvent.RawFrame(cmd, payload)
             }
             CMD_QUERY_PAST_HR_1 -> {
                 if (payload.size >= 2) {

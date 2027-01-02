@@ -238,7 +238,9 @@
     }
     if (typeof renderBodyMetrics === 'function') renderBodyMetrics();
     if (typeof renderDailyMeals === 'function') renderDailyMeals();
+    if (typeof renderDailyWater === 'function') renderDailyWater();
     if (typeof renderWeeklyAnalytics === 'function') renderWeeklyAnalytics();
+    if (typeof renderAchievementBadges === 'function') renderAchievementBadges();
     strip.innerHTML = st.weekPlan.map((d) => {
       const classes = ['day-pill'];
       if (d.dayIndex === st.selectedDayIndex) classes.push('active');
@@ -1151,7 +1153,24 @@
     btn.textContent = '...';
 
     try {
-      const result = await AI.callGeminiCoach(clean, Store.getState());
+      const ws = Watch.getStatus();
+      const bm = loadBodyMetrics();
+      const meals = getTodayMeals();
+      const targets = getMacroTargets();
+      const healthCtx = {
+        steps: ws.steps || 0,
+        heartRate: ws.heartRate || 0,
+        spo2: ws.spo2 || 0,
+        sleepTotalMin: ws.sleepTotalMin || 0,
+        kcalEaten: meals.reduce((s, x) => s + (Number(x.kcal) || 0), 0),
+        kcalTarget: targets.kcal,
+        proteinEaten: meals.reduce((s, x) => s + (Number(x.protein) || 0), 0),
+        proteinTarget: targets.protein,
+        waterMl: getTodayWaterMl(),
+        waterTargetMl: getWaterTargetMl(),
+        weight: bm.weight || 0
+      };
+      const result = await AI.callGeminiCoach(clean, Store.getState(), healthCtx);
       const cur = Store.getState();
       const autoApply = Boolean(result.upgrade && cur.profile.autoPushWatch);
       cur.chatMessages.push({
@@ -1171,6 +1190,93 @@
       btn.disabled = false;
       btn.textContent = 'Gửi';
     }
+  }
+
+  // ==================== DAILY WATER & ACHIEVEMENT BADGES (v2.7.0) ====================
+  const WATER_LOG_KEY = 'goojodoq_daily_water_v1';
+  const BADGES_UNLOCKED_KEY = 'goojodoq_badges_v1';
+
+  function loadAllWater() {
+    try { return JSON.parse(localStorage.getItem(WATER_LOG_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+
+  function getTodayWaterMl() {
+    const all = loadAllWater();
+    return Number(all[getTodayDateKey()]) || 0;
+  }
+
+  function getWaterTargetMl() {
+    const m = loadBodyMetrics();
+    return m.weight ? Math.round(m.weight * 35) : 2500;
+  }
+
+  function renderDailyWater() {
+    const cur = getTodayWaterMl();
+    const target = getWaterTargetMl();
+    if ($('waterProgressText')) $('waterProgressText').textContent = cur + ' / ' + target + ' ml';
+    if ($('waterBarFill')) $('waterBarFill').style.width = Math.min(100, Math.round((cur / Math.max(1, target)) * 100)) + '%';
+  }
+
+  function addWaterMl(delta) {
+    const all = loadAllWater();
+    const key = getTodayDateKey();
+    const prev = Number(all[key]) || 0;
+    const next = Math.max(0, Math.min(6000, prev + delta));
+    all[key] = next;
+    try { localStorage.setItem(WATER_LOG_KEY, JSON.stringify(all)); } catch (e) { /* ignore */ }
+    renderDailyWater();
+    const target = getWaterTargetMl();
+    if (prev < target && next >= target) {
+      Watch.pushToWatch({ title: '💧 Đủ nước hôm nay!', body: next + ' / ' + target + ' ml — Tuyệt vời!', header: 'MỤC TIÊU NƯỚC', kind: 'upgrade' });
+      showToast('🎉 Chúc mừng! Bạn đã uống đủ ' + target + ' ml nước hôm nay!');
+    } else if (delta > 0) {
+      showToast('💧 +' + delta + 'ml • Tổng hôm nay: ' + next + 'ml');
+    }
+    renderAchievementBadges();
+  }
+
+  function renderAchievementBadges() {
+    const shelf = $('badgesShelf');
+    if (!shelf) return;
+    const st = Store.getState();
+    const ws = Watch.getStatus();
+    const streak = Store.getStreakDays(st.workoutLogs || []);
+    const sessions = (st.workoutLogs || []).length;
+    const walks = Array.isArray(ws.walkHistory) ? ws.walkHistory.length : 0;
+    const maxKcal = Math.max(0, ...(st.workoutLogs || []).map((l) => Number(l.kcal) || 0));
+    const waterHit = getTodayWaterMl() >= getWaterTargetMl();
+
+    const defs = [
+      { id: 'first', icon: '🔥', label: 'Khởi động', ok: sessions >= 1 },
+      { id: 'streak3', icon: '⚡', label: 'Chuỗi 3 ngày', ok: streak >= 3 },
+      { id: 'streak7', icon: '👑', label: '7 ngày liên tiếp', ok: streak >= 7 },
+      { id: 'steps10k', icon: '👟', label: '10.000 bước', ok: (ws.steps || 0) >= 10000 },
+      { id: 'water', icon: '💧', label: 'Đủ nước', ok: waterHit },
+      { id: 'walk1', icon: '🏃', label: 'Đi bộ đầu tiên', ok: walks >= 1 },
+      { id: 'ten', icon: '💪', label: '10 buổi tập', ok: sessions >= 10 },
+      { id: 'kcal250', icon: '🏅', label: '250+ kcal/buổi', ok: maxKcal >= 250 }
+    ];
+
+    let unlocked = [];
+    try { unlocked = JSON.parse(localStorage.getItem(BADGES_UNLOCKED_KEY) || '[]'); } catch (e) { unlocked = []; }
+    if (!Array.isArray(unlocked)) unlocked = [];
+    let changed = false;
+    defs.forEach((b) => {
+      if (b.ok && unlocked.indexOf(b.id) === -1) {
+        unlocked.push(b.id);
+        changed = true;
+        if (Watch.getStatus().bleConnected) {
+          Watch.pushToWatch({ title: '🏆 Mở khóa huy hiệu!', body: b.icon + ' ' + b.label, header: 'THÀNH TÍCH', kind: 'upgrade' });
+        }
+      }
+    });
+    if (changed) {
+      try { localStorage.setItem(BADGES_UNLOCKED_KEY, JSON.stringify(unlocked)); } catch (e) { /* ignore */ }
+    }
+
+    shelf.innerHTML = defs.map((b) => (
+      '<span class="badge-chip' + (b.ok ? ' unlocked' : '') + '">' + b.icon + ' ' + escapeHtml(b.label) + '</span>'
+    )).join('');
   }
 
   // ==================== MEAL LOGGER, WEEKLY ANALYTICS & TABATA/HIIT (v2.6.0) ====================
@@ -1806,8 +1912,10 @@
       $('sensorStepsVal').textContent = Number(ws.steps || 0).toLocaleString('vi-VN');
     }
     if ($('sensorStepsSub')) {
-      $('sensorStepsSub').textContent = (ws.distanceM || 0) + 'm • ' + (ws.calories || 0) + ' kcal';
+      const yday = ws.yesterdaySteps > 0 ? (' • Hôm qua: ' + Number(ws.yesterdaySteps).toLocaleString('vi-VN')) : '';
+      $('sensorStepsSub').textContent = (ws.distanceM || 0) + 'm • ' + (ws.calories || 0) + ' kcal' + yday;
     }
+    renderAchievementBadges();
     if ($('toggleDynamicHrBtn')) {
       $('toggleDynamicHrBtn').textContent = ws.dynamicHrActive ? '⏹ Dừng đo liên tục' : 'Đo tim liên tục';
     }
@@ -2768,7 +2876,8 @@
           spo2History: loadMetricHistory(SPO2_HIST_KEY),
           bodyMetrics: loadBodyMetrics(),
           weightHistory: loadMetricHistory(WEIGHT_HIST_KEY),
-          dailyMeals: loadAllMeals()
+          dailyMeals: loadAllMeals(),
+          dailyWater: loadAllWater()
         };
         const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -2798,6 +2907,7 @@
           if (data.bodyMetrics && typeof data.bodyMetrics === 'object') localStorage.setItem(BODY_METRICS_KEY, JSON.stringify(data.bodyMetrics));
           if (Array.isArray(data.weightHistory)) localStorage.setItem(WEIGHT_HIST_KEY, JSON.stringify(data.weightHistory));
           if (data.dailyMeals && typeof data.dailyMeals === 'object') localStorage.setItem(MEAL_LOG_KEY, JSON.stringify(data.dailyMeals));
+          if (data.dailyWater && typeof data.dailyWater === 'object') localStorage.setItem(WATER_LOG_KEY, JSON.stringify(data.dailyWater));
           renderHeader();
           renderPlanTab();
           renderChat();
@@ -2877,6 +2987,15 @@
       else startHiit();
     });
     $('hiitResetBtn').addEventListener('click', resetHiit);
+
+    // Daily Water Tracker & 1-Tap Sync All (v2.7.0)
+    $('addWater250Btn').addEventListener('click', () => addWaterMl(250));
+    $('addWater500Btn').addEventListener('click', () => addWaterMl(500));
+    $('subWater250Btn').addEventListener('click', () => addWaterMl(-250));
+    $('syncAllWatchBtn').addEventListener('click', () => {
+      const res = Watch.syncAllWatch();
+      showToast(res.message);
+    });
 
     // Body Metrics & Fat-Loss Macro Tracker
     $('saveBodyMetricsBtn').addEventListener('click', () => {

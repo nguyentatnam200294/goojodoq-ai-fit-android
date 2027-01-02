@@ -323,9 +323,51 @@
     };
   }
 
-  function handleChatLocal(prompt, state) {
+  function handleChatLocal(prompt, state, healthCtx) {
     const store = global.WorkoutStore;
     const text = normalizeText(prompt);
+    const hc = healthCtx || null;
+
+    if (hc && /(suc khoe|danh gia|hom nay the nao|chi so|nhip tim|giac ngu|spo2)/.test(text)) {
+      const hrStr = hc.heartRate ? (hc.heartRate + ' BPM') : 'chưa đo';
+      const spStr = hc.spo2 ? (hc.spo2 + '%') : 'chưa đo';
+      const sleepStr = hc.sleepTotalMin > 0
+        ? (Math.floor(hc.sleepTotalMin / 60) + 'g' + (hc.sleepTotalMin % 60) + 'p')
+        : 'chưa đồng bộ';
+      const kcalStr = (hc.kcalEaten || 0) + '/' + (hc.kcalTarget || 1800) + ' kcal';
+      const proStr = (hc.proteinEaten || 0) + '/' + (hc.proteinTarget || 120) + 'g đạm';
+      const waterStr = (hc.waterMl || 0) + '/' + (hc.waterTargetMl || 2500) + ' ml';
+      let tip = 'Giữ nhịp vận động đều và ngủ trước 23:00 để đốt mỡ tối ưu!';
+      if (hc.sleepTotalMin > 0 && hc.sleepTotalMin < 360) tip = 'Hôm nay ngủ ít — ưu tiên tập nhẹ, giãn cơ và uống đủ nước nhé!';
+      else if (hc.steps >= 8000) tip = 'Quá đỉnh! Bạn đã đạt mục tiêu bước chân hôm nay — tối nay nghỉ ngơi thật tốt.';
+      else if (hc.waterMl < (hc.waterTargetMl || 2500) * 0.5) tip = 'Bạn mới uống hơi ít nước — nhớ bù thêm 1–2 ly ngay nhé!';
+      return {
+        reply: '**🩺 Đánh giá nhanh sức khỏe hôm nay (từ FB058):**\n' +
+          '• Bước chân: **' + Number(hc.steps || 0).toLocaleString('vi-VN') + ' bước**\n' +
+          '• Nhịp tim: **' + hrStr + '** • SpO₂: **' + spStr + '**\n' +
+          '• Giấc ngủ đêm qua: **' + sleepStr + '**\n' +
+          '• Dinh dưỡng: **' + kcalStr + '** • **' + proStr + '**\n' +
+          '• Nước uống: **' + waterStr + '**\n\n' +
+          '💡 *Lời khuyên:* ' + tip,
+        upgrade: null,
+        usedRemote: false
+      };
+    }
+
+    if (hc && /(bua toi|an gi|thuc don|dinh duong|goi y bua|protein|dam)/.test(text)) {
+      const remKcal = Math.max(0, (hc.kcalTarget || 1800) - (hc.kcalEaten || 0));
+      const remPro = Math.max(0, (hc.proteinTarget || 120) - (hc.proteinEaten || 0));
+      const suggestion = remPro >= 30
+        ? '• **180g ức gà áp chảo / cá hấp** (~300 kcal, 45g đạm)\n• **1 bát rau luộc + dưa leo** (~60 kcal)\n• **½ chén cơm gạo lứt** (~110 kcal) nếu còn dư calo'
+        : '• **2 quả trứng luộc + salad cá ngừ** (~280 kcal, 28g đạm)\n• **1 hộp sữa chua Hy Lạp ít đường** (~120 kcal, 10g đạm)';
+      return {
+        reply: '**🍽 Gợi ý bữa tối giảm mỡ giữ cơ:**\n' +
+          'Hôm nay bạn còn lại khoảng **' + remKcal + ' kcal** và **' + remPro + 'g đạm**.\n\n' +
+          suggestion + '\n\n💧 *Uống thêm 1 ly nước ấm trước khi ăn 20 phút giúp no lâu hơn!*',
+        upgrade: null,
+        usedRemote: false
+      };
+    }
     const changes = [];
     let newPlan = store.clonePlan(state.weekPlan);
     let newLevel = state.profile.level || 2;
@@ -480,11 +522,11 @@
     };
   }
 
-  async function callGeminiCoach(prompt, state) {
+  async function callGeminiCoach(prompt, state, healthCtx) {
     const store = global.WorkoutStore;
     const apiKey = (state.profile.geminiApiKey || '').trim();
     if (!apiKey) {
-      return handleChatLocal(prompt, state);
+      return handleChatLocal(prompt, state, healthCtx);
     }
 
     const allowedList = store.EXERCISE_LIBRARY.map((e) => ({
@@ -521,7 +563,7 @@
         equipment: state.profile.equipment,
         durationMin: state.profile.durationMin,
         kneeSafe: state.profile.kneeSafe
-      });
+      }) + (healthCtx ? ('. Dữ liệu sức khỏe thực tế từ đồng hồ FB058: ' + JSON.stringify(healthCtx)) : '');
 
     try {
       const resp = await fetch(
@@ -596,7 +638,7 @@
         usedRemote: true
       };
     } catch (err) {
-      const local = handleChatLocal(prompt, state);
+      const local = handleChatLocal(prompt, state, healthCtx);
       local.reply = '*(Không gọi được Gemini API: ' + err.message + ' — đã dùng bộ AI tích hợp sẵn)*\n\n' + local.reply;
       local.usedRemote = false;
       return local;

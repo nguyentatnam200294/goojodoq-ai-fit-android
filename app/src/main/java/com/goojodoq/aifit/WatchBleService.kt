@@ -122,6 +122,7 @@ class WatchBleService : Service() {
         const val ACTION_SET_POWER_SAVING = "com.goojodoq.aifit.SET_POWER_SAVING"
         const val ACTION_SET_ANTI_LOST = "com.goojodoq.aifit.SET_ANTI_LOST"
         const val ACTION_SET_GPS_WALK = "com.goojodoq.aifit.SET_GPS_WALK"
+        const val ACTION_SYNC_ALL = "com.goojodoq.aifit.SYNC_ALL"
         const val ACTION_SEND_RAW = "com.goojodoq.aifit.SEND_RAW"
 
         const val EXTRA_ALL_DEVICES = "all_devices"
@@ -196,6 +197,14 @@ class WatchBleService : Service() {
     private var walkGpsDistMeters = 0f
     private val walkRoutePoints = mutableListOf<Pair<Double, Double>>()
     private val pastHrAccumulator = mutableListOf<Int>()
+    private var lastWidgetPushAt = 0L
+
+    private fun refreshHomeWidget(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastWidgetPushAt < 3000L) return
+        lastWidgetPushAt = now
+        WatchAppWidgetProvider.updateAll(this)
+    }
 
     private val walkLocationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
@@ -432,7 +441,12 @@ class WatchBleService : Service() {
                     }
                 }, 50_000L)
             }
-            ACTION_READ_STEPS -> enqueueStepsAndBatteryRead()
+            ACTION_READ_STEPS -> {
+                enqueueStepsAndBatteryRead()
+                if (WatchStateBus.yesterdaySteps == 0 && WatchStateBus.connected) {
+                    sendCommand(MoyoungProtocol.CMD_SYNC_PAST_SLEEP_AND_STEP, MoyoungProtocol.yesterdayStepsQueryPayload(), "yesterday_steps")
+                }
+            }
             ACTION_SET_AUTO_HR -> {
                 val min = intent.getIntExtra(EXTRA_MINUTES, 10)
                 getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putInt(KEY_AUTO_HR, min).apply()
@@ -616,6 +630,31 @@ class WatchBleService : Service() {
                 }
                 WatchStateBus.emitState()
                 WatchStateBus.addLog("ok", if (en) "Đã bật ghi bản đồ GPS & Pace khi đi bộ/chạy." else "Đã tắt ghi GPS.")
+            }
+            ACTION_SYNC_ALL -> {
+                if (!WatchStateBus.connected) {
+                    WatchStateBus.addLog("warn", "Chưa kết nối FB058 — hãy kết nối BLE trước.")
+                } else {
+                    sendCommand(MoyoungProtocol.CMD_SYNC_TIME, MoyoungProtocol.timePayload(), "sync_all_time")
+                    handler.postDelayed({ enqueueStepsAndBatteryRead() }, 120L)
+                    handler.postDelayed({
+                        sendCommand(MoyoungProtocol.CMD_SYNC_PAST_SLEEP_AND_STEP, MoyoungProtocol.yesterdayStepsQueryPayload(), "sync_all_yday")
+                    }, 260L)
+                    handler.postDelayed({
+                        WatchNotificationListener.syncCurrentMediaNow(this@WatchBleService, forcePush = true)
+                    }, 420L)
+                    handler.postDelayed({
+                        sendCommand(MoyoungProtocol.CMD_SYNC_SLEEP, ByteArray(0), "sync_all_sleep")
+                    }, 700L)
+                    handler.postDelayed({
+                        syncWeatherToWatch(WatchStateBus.weatherCity)
+                    }, 1000L)
+                    handler.postDelayed({
+                        pastHrAccumulator.clear()
+                        sendCommand(MoyoungProtocol.CMD_QUERY_PAST_HR_1, MoyoungProtocol.pastHrQueryPayload(0), "sync_all_hr0")
+                    }, 1400L)
+                    WatchStateBus.addLog("ok", "⚡ Đang đồng bộ toàn bộ dữ liệu với GOOJODOQ FB058!")
+                }
             }
             ACTION_SEND_RAW -> {
                 val hex = intent.getStringExtra(EXTRA_HEX) ?: ""
@@ -1442,6 +1481,7 @@ class WatchBleService : Service() {
                 WatchStateBus.connecting = false
                 WatchStateBus.addLog("ok", "Đã kết nối GATT: ${WatchStateBus.deviceName}!")
                 updateForegroundNotification("Đã kết nối ${WatchStateBus.deviceName}")
+                refreshHomeWidget(force = true)
                 WatchStateBus.emitState()
                 try {
                     if (hasConnectPermission()) {
@@ -1461,6 +1501,7 @@ class WatchBleService : Service() {
                 opInFlight = false
                 WatchStateBus.addLog("warn", "Mất kết nối BLE (status=$status).")
                 updateForegroundNotification("Đang chờ kết nối lại FB058...")
+                refreshHomeWidget(force = true)
                 WatchStateBus.emitState()
                 if (!userDisconnected) {
                     if (WatchStateBus.antiLostEnabled && System.currentTimeMillis() - lastAntiLostAlertAt > 120_000L) {
@@ -1539,6 +1580,11 @@ class WatchBleService : Service() {
                     sendCommand(MoyoungProtocol.CMD_SYNC_SLEEP, ByteArray(0), "init_sync_sleep")
                 }
             }, 3500L)
+            handler.postDelayed({
+                if (WatchStateBus.connected) {
+                    sendCommand(MoyoungProtocol.CMD_SYNC_PAST_SLEEP_AND_STEP, MoyoungProtocol.yesterdayStepsQueryPayload(), "init_yday_steps")
+                }
+            }, 4200L)
             WatchStateBus.emitState()
         }
 
@@ -1594,6 +1640,7 @@ class WatchBleService : Service() {
                         lastLowBatteryAlertAt = 0L
                     }
                     WatchStateBus.emitState()
+                    refreshHomeWidget(force = true)
                 }
             }
             MoyoungProtocol.UUID_CHAR_STEPS.toString() -> {
@@ -1609,6 +1656,7 @@ class WatchBleService : Service() {
                     onStepsSnapshotForWalk(snap.steps, snap.distanceM, snap.calories)
                     WatchStateBus.addLog("ok", "Bước chân: ${snap.steps} • ${snap.distanceM}m • ${snap.calories} kcal")
                     updateForegroundNotification("${WatchStateBus.deviceName} • ${snap.steps} bước • ♥ ${if (WatchStateBus.heartRate > 0) "${WatchStateBus.heartRate}" else "--"}")
+                    refreshHomeWidget()
                     WatchStateBus.emitState()
                 }
             }
@@ -1712,6 +1760,10 @@ class WatchBleService : Service() {
                             } else {
                                 WatchStateBus.addLog("ok", "Đã đồng bộ ${pastHrAccumulator.size} mốc nhịp tim hôm nay từ FB058!")
                             }
+                        }
+                        is MoyoungProtocol.WatchEvent.YesterdaySteps -> {
+                            WatchStateBus.yesterdaySteps = ev.steps
+                            WatchStateBus.addLog("ok", "Bước chân hôm qua: ${ev.steps} bước.")
                         }
                         is MoyoungProtocol.WatchEvent.RawFrame -> {
                             WatchStateBus.addLog("info", "RX cmd=0x${"%02X".format(ev.cmd)} (${ev.payload.size}B): ${MoyoungProtocol.bytesToHex(ev.payload)}")
