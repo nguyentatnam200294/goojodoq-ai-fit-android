@@ -215,7 +215,20 @@
               <input id="bodyWaistInput" type="number" step="0.5" min="45" max="160" placeholder="82" />
             </label>
           </div>
-          <button id="saveBodyMetricsBtn" class="btn btn-primary btn-xs" style="width:100%; margin-top:8px;" type="button">💾 Lưu chỉ số &amp; Tính Calo / Protein</button>
+          <div class="body-meta-row">
+            <label class="mini-select-wrap">
+              <span>Tuổi</span>
+              <input id="bodyAgeInput" type="number" min="12" max="90" placeholder="25" />
+            </label>
+            <label class="mini-select-wrap">
+              <span>Giới tính</span>
+              <select id="bodyGenderSelect">
+                <option value="male" selected>Nam</option>
+                <option value="female">Nữ</option>
+              </select>
+            </label>
+          </div>
+          <button id="saveBodyMetricsBtn" class="btn btn-primary btn-xs" style="width:100%; margin-top:8px;" type="button">💾 Lưu chỉ số &amp; Đồng bộ vào chip FB058</button>
           <div class="macro-grid">
             <div class="macro-pill">
               <strong id="macroKcalVal">--</strong>
@@ -478,6 +491,7 @@
 
           <div class="sensor-controls-row" style="margin-top:8px;">
             <button id="queryPastHrBtn" class="btn btn-outline btn-xs" type="button">↻ Kéo lịch sử tim</button>
+            <button id="openBreathingBtn" class="btn btn-ai btn-xs" type="button">🫁 Hít thở hạ tim</button>
             <label class="inline-controls" style="font-size:0.72rem; color:var(--muted);">
               <span>Cảnh báo tim &gt;</span>
               <select id="hrAlertMaxSelect" class="time-input">
@@ -506,8 +520,19 @@
           <div id="walkStatusBox" class="walk-live-box">
             <div class="nav-instr" id="walkLiveTitle">Đang chờ chuyển động...</div>
             <div class="nav-sub" id="walkLiveStats">Cảm biến 0xFEE1 sẽ tự nhận diện đi bộ (≥45 bước/p) hoặc chạy bộ (≥135 bước/p).</div>
+            <svg id="walkRouteSvg" viewBox="0 0 200 64" class="route-svg hidden" preserveAspectRatio="xMidYMid meet"></svg>
           </div>
-          <button id="startStopWalkBtn" class="btn btn-primary btn-xs" style="width:100%; margin-top:8px;" type="button">▶ Ghi đi bộ ngay</button>
+          <div class="setting-row" style="padding:8px 0; border-top:none;">
+            <div>
+              <div class="setting-name">🗺 Ghi bản đồ GPS &amp; Pace (phút/km)</div>
+              <div class="setting-sub">Vẽ tuyến đường chạy/đi bộ ngoài trời</div>
+            </div>
+            <label class="switch">
+              <input id="gpsWalkToggle" type="checkbox" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <button id="startStopWalkBtn" class="btn btn-primary btn-xs" style="width:100%; margin-top:4px;" type="button">▶ Ghi đi bộ ngay</button>
           <div id="walkHistoryList" class="walk-hist-list"></div>
         </div>
 
@@ -746,6 +771,36 @@
               <span class="slider"></span>
             </label>
           </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-name">📡 Cảnh báo chống quên máy (Anti-Lost)</div>
+              <div class="setting-sub">Báo rung khi FB058 mất kết nối Bluetooth đột ngột</div>
+            </div>
+            <label class="switch">
+              <input id="antiLostToggle" type="checkbox" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-name">⚡ Tiết kiệm pin phần cứng FB058</div>
+              <div class="setting-sub">Gửi lệnh 0x94 trực tiếp vào chip đồng hồ</div>
+            </div>
+            <label class="switch">
+              <input id="powerSavingToggle" type="checkbox" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-name">⌚ Tay đeo đồng hồ</div>
+              <div class="setting-sub">Tối ưu cảm biến lắc tay sáng màn</div>
+            </div>
+            <select id="dominantHandSelect" class="time-input">
+              <option value="left" selected>Tay trái</option>
+              <option value="right">Tay phải</option>
+            </select>
+          </div>
         </div>
 
         <!-- Smart Settings -->
@@ -784,6 +839,16 @@
               <button id="saveGeminiKeyBtn" class="btn btn-outline btn-sm" type="button">Lưu</button>
             </div>
           </div>
+
+          <div class="setting-col" style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px;">
+            <div class="setting-name">💾 Sao lưu &amp; Khôi phục dữ liệu</div>
+            <div class="setting-sub">Xuất toàn bộ giáo án AI, lịch sử tập, nhịp tim, SpO₂ &amp; cân nặng ra file JSON.</div>
+            <div class="wf-actions-row" style="margin-top:8px;">
+              <button id="exportBackupBtn" class="btn btn-outline btn-xs" type="button">💾 Xuất sao lưu</button>
+              <button id="importBackupBtn" class="btn btn-ghost btn-xs" type="button">📥 Khôi phục file</button>
+              <input id="importBackupInput" type="file" accept=".json,application/json" class="hidden" />
+            </div>
+          </div>
         </div>
 
         <!-- OTA Auto-Update Card -->
@@ -793,7 +858,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <span class="version-badge" id="appVersionLabel">v2.4.0 Native</span>
+            <span class="version-badge" id="appVersionLabel">v2.5.0 Native</span>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>
@@ -1000,6 +1065,31 @@
         <button id="downloadCamPhotoBtn" class="btn btn-ai btn-xs hidden" type="button">⬇ Lưu ảnh</button>
       </div>
       <img id="camPreviewImg" class="cam-preview-img hidden" alt="Ảnh vừa chụp" />
+    </div>
+  </div>
+
+  <!-- Modal: Guided Breathing with Live FB058 Heart Rate -->
+  <div id="breathingModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-compact">
+      <div class="modal-head">
+        <h3>🫁 Hít thở hạ nhịp tim</h3>
+        <button class="modal-close" type="button" data-close-modal="breathingModal">×</button>
+      </div>
+      <label class="mini-select-wrap" style="margin-bottom:10px;">
+        <span>Chế độ thở</span>
+        <select id="breathPatternSelect">
+          <option value="478" selected>4–7–8 (Hạ tim &amp; dễ ngủ)</option>
+          <option value="box">4–4–4–4 (Box giảm căng thẳng)</option>
+        </select>
+      </label>
+      <div class="breath-stage">
+        <div id="breathCircle" class="breath-circle">
+          <div id="breathPhaseText" class="breath-phase">Sẵn sàng</div>
+          <div id="breathSecText" class="breath-sec">--</div>
+        </div>
+      </div>
+      <div id="breathHrText" class="setting-sub" style="text-align:center; margin:8px 0;">♥ Nhịp tim FB058: -- BPM</div>
+      <button id="breathToggleBtn" class="btn btn-primary btn-sm" style="width:100%;" type="button">▶ Bắt đầu thở</button>
     </div>
   </div>
 

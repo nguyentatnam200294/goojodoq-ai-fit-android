@@ -23,6 +23,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
@@ -53,6 +56,7 @@ class WatchBleService : Service() {
 
     companion object {
         const val CHANNEL_ID = "goojodoq_ble_channel"
+        const val ALERT_CHANNEL_ID = "goojodoq_alerts_channel"
         const val NOTIF_ID = 1058
         const val PREFS_NAME = "goojodoq_native_prefs"
         const val KEY_MAC = "saved_mac"
@@ -76,6 +80,10 @@ class WatchBleService : Service() {
         const val KEY_SEDENTARY_ENABLED = "sedentary_enabled"
         const val KEY_DAILY_SUMMARY_ENABLED = "daily_summary_enabled"
         const val KEY_LAST_SUMMARY_DATE = "last_summary_date"
+        const val KEY_POWER_SAVING = "power_saving"
+        const val KEY_RIGHT_HAND = "right_hand"
+        const val KEY_ANTI_LOST = "anti_lost"
+        const val KEY_GPS_WALK = "gps_walk"
         const val DEFAULT_MAC = "AF:57:10:EA:15:F3"
 
         const val ACTION_START = "com.goojodoq.aifit.START"
@@ -109,6 +117,11 @@ class WatchBleService : Service() {
         const val ACTION_STOP_WALK = "com.goojodoq.aifit.STOP_WALK"
         const val ACTION_OPEN_CAMERA = "com.goojodoq.aifit.OPEN_CAMERA"
         const val ACTION_CLOSE_CAMERA = "com.goojodoq.aifit.CLOSE_CAMERA"
+        const val ACTION_SET_USER_INFO = "com.goojodoq.aifit.SET_USER_INFO"
+        const val ACTION_SET_DOMINANT_HAND = "com.goojodoq.aifit.SET_DOMINANT_HAND"
+        const val ACTION_SET_POWER_SAVING = "com.goojodoq.aifit.SET_POWER_SAVING"
+        const val ACTION_SET_ANTI_LOST = "com.goojodoq.aifit.SET_ANTI_LOST"
+        const val ACTION_SET_GPS_WALK = "com.goojodoq.aifit.SET_GPS_WALK"
         const val ACTION_SEND_RAW = "com.goojodoq.aifit.SEND_RAW"
 
         const val EXTRA_ALL_DEVICES = "all_devices"
@@ -128,6 +141,11 @@ class WatchBleService : Service() {
         const val EXTRA_HOUR = "hour"
         const val EXTRA_MINUTE = "minute"
         const val EXTRA_LABEL = "label"
+        const val EXTRA_HEIGHT_CM = "height_cm"
+        const val EXTRA_WEIGHT_KG = "weight_kg"
+        const val EXTRA_AGE = "age"
+        const val EXTRA_FEMALE = "female"
+        const val EXTRA_RIGHT_HAND = "right_hand"
         const val EXTRA_HEX = "hex"
 
         fun dispatch(context: Context, action: String, extras: (Intent.() -> Unit)? = null) {
@@ -171,6 +189,49 @@ class WatchBleService : Service() {
     private var lastSedentarySteps = -1
     private var lastSedentaryMoveAt = 0L
     private var lastSedentaryNotifAt = 0L
+    private var lastLowBatteryAlertAt = 0L
+    private var lastAntiLostAlertAt = 0L
+    private var walkLocationManager: LocationManager? = null
+    private var lastWalkLoc: Location? = null
+    private var walkGpsDistMeters = 0f
+    private val walkRoutePoints = mutableListOf<Pair<Double, Double>>()
+
+    private val walkLocationListener = object : LocationListener {
+        override fun onLocationChanged(location: Location) {
+            if (!WatchStateBus.walkActive) return
+            if (location.hasAccuracy() && location.accuracy > 50f) return
+            val prev = lastWalkLoc
+            if (prev != null) {
+                val dist = prev.distanceTo(location)
+                if (dist < 3f || dist > 250f) return
+                walkGpsDistMeters += dist
+            }
+            lastWalkLoc = location
+            if (walkRoutePoints.size < 150) {
+                walkRoutePoints.add(location.latitude to location.longitude)
+            }
+            WatchStateBus.walkGpsDistanceM = walkGpsDistMeters.toInt()
+            val durSec = ((System.currentTimeMillis() - walkStartAt) / 1000.0).coerceAtLeast(1.0)
+            if (walkGpsDistMeters >= 50f && durSec > 10.0) {
+                val secPerKm = (durSec / (walkGpsDistMeters / 1000.0)).toInt()
+                val pm = secPerKm / 60
+                val ps = secPerKm % 60
+                if (pm in 2..30) {
+                    WatchStateBus.walkPaceText = "$pm'${"%02d".format(ps)}\"/km"
+                }
+            }
+            val arr = JSONArray()
+            for ((lat, lon) in walkRoutePoints) {
+                arr.put(JSONArray().put(lat).put(lon))
+            }
+            WatchStateBus.walkRouteJson = arr.toString()
+            WatchStateBus.emitState()
+        }
+        override fun onProviderEnabled(provider: String) {}
+        override fun onProviderDisabled(provider: String) {}
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+    }
 
     // Auto-detect Walking / Running cadence detector & session state
     private var lastWalkEvalSteps = -1
@@ -289,6 +350,7 @@ class WatchBleService : Service() {
 
     override fun onDestroy() {
         stopFindPhoneAlert(sendStopToWatch = false)
+        stopWalkGps()
         handler.removeCallbacksAndMessages(null)
         stopBleScan()
         closeGatt()
@@ -510,6 +572,49 @@ class WatchBleService : Service() {
             ACTION_CLOSE_CAMERA -> {
                 sendCommand(MoyoungProtocol.CMD_RETURN_PRINCIPAL_SCREEN, ByteArray(0), "close_camera")
             }
+            ACTION_SET_USER_INFO -> {
+                val h = intent.getIntExtra(EXTRA_HEIGHT_CM, 170)
+                val w = intent.getIntExtra(EXTRA_WEIGHT_KG, 68)
+                val age = intent.getIntExtra(EXTRA_AGE, 25)
+                val female = intent.getBooleanExtra(EXTRA_FEMALE, false)
+                sendCommand(MoyoungProtocol.CMD_SET_USER_INFO, MoyoungProtocol.userInfoPayload(h, w, age, female), "set_user_info")
+                WatchStateBus.addLog("ok", "Đã ghi hồ sơ cơ thể (${h}cm, ${w}kg, ${age}t) vào chip FB058!")
+            }
+            ACTION_SET_DOMINANT_HAND -> {
+                val right = intent.getBooleanExtra(EXTRA_RIGHT_HAND, false)
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(KEY_RIGHT_HAND, right).apply()
+                WatchStateBus.rightHandMode = right
+                WatchStateBus.emitState()
+                sendCommand(MoyoungProtocol.CMD_SET_DOMINANT_HAND, MoyoungProtocol.dominantHandPayload(right), "dominant_hand")
+                WatchStateBus.addLog("ok", "Đã đặt tay đeo đồng hồ: ${if (right) "Tay phải" else "Tay trái"}.")
+            }
+            ACTION_SET_POWER_SAVING -> {
+                val en = intent.getBooleanExtra(EXTRA_ENABLED, false)
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(KEY_POWER_SAVING, en).apply()
+                WatchStateBus.powerSavingEnabled = en
+                WatchStateBus.emitState()
+                sendCommand(MoyoungProtocol.CMD_SET_POWER_SAVING, MoyoungProtocol.powerSavingPayload(en), "power_saving")
+                WatchStateBus.addLog("ok", if (en) "Đã bật Tiết kiệm pin phần cứng trên FB058." else "Đã tắt Tiết kiệm pin trên FB058.")
+            }
+            ACTION_SET_ANTI_LOST -> {
+                val en = intent.getBooleanExtra(EXTRA_ENABLED, false)
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(KEY_ANTI_LOST, en).apply()
+                WatchStateBus.antiLostEnabled = en
+                WatchStateBus.emitState()
+                WatchStateBus.addLog("ok", if (en) "Đã bật Cảnh báo chống quên máy (Anti-Lost)." else "Đã tắt Cảnh báo chống quên máy.")
+            }
+            ACTION_SET_GPS_WALK -> {
+                val en = intent.getBooleanExtra(EXTRA_ENABLED, false)
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(KEY_GPS_WALK, en).apply()
+                WatchStateBus.gpsWalkEnabled = en
+                if (en && WatchStateBus.walkActive) {
+                    startWalkGpsIfEnabled()
+                } else if (!en) {
+                    stopWalkGps()
+                }
+                WatchStateBus.emitState()
+                WatchStateBus.addLog("ok", if (en) "Đã bật ghi bản đồ GPS & Pace khi đi bộ/chạy." else "Đã tắt ghi GPS.")
+            }
             ACTION_SEND_RAW -> {
                 val hex = intent.getStringExtra(EXTRA_HEX) ?: ""
                 val bytes = MoyoungProtocol.hexToBytes(hex)
@@ -549,6 +654,10 @@ class WatchBleService : Service() {
         WatchStateBus.notifFilterMode = prefs.getString(KEY_NOTIF_FILTER_MODE, "smart") ?: "smart"
         WatchStateBus.sedentaryEnabled = prefs.getBoolean(KEY_SEDENTARY_ENABLED, true)
         WatchStateBus.dailySummaryEnabled = prefs.getBoolean(KEY_DAILY_SUMMARY_ENABLED, true)
+        WatchStateBus.powerSavingEnabled = prefs.getBoolean(KEY_POWER_SAVING, false)
+        WatchStateBus.rightHandMode = prefs.getBoolean(KEY_RIGHT_HAND, false)
+        WatchStateBus.antiLostEnabled = prefs.getBoolean(KEY_ANTI_LOST, false)
+        WatchStateBus.gpsWalkEnabled = prefs.getBoolean(KEY_GPS_WALK, false)
     }
 
     private fun recordWalkHrSample(bpm: Int) {
@@ -675,8 +784,46 @@ class WatchBleService : Service() {
             val body = if (manual) "Bắt đầu theo dõi nhịp tim & bước chân." else "Tự phát hiện vận động • Tự đo nhịp tim!"
             sendCommand(MoyoungProtocol.CMD_SEND_MESSAGE, MoyoungProtocol.notifyPayload(title, body, MoyoungProtocol.NOTIFY_OTHER), "walk_start_notif")
         }
+        startWalkGpsIfEnabled()
         WatchStateBus.addLog("ok", if (manual) "Bắt đầu ghi buổi đi bộ." else "Tự phát hiện đang ${if (type == "run") "chạy bộ" else "đi bộ"} — tự bật đo nhịp tim!")
         WatchStateBus.emitState()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startWalkGpsIfEnabled() {
+        if (!WatchStateBus.gpsWalkEnabled) return
+        val fineOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fineOk) {
+            WatchStateBus.addLog("warn", "Chưa có quyền Vị trí GPS để vẽ quãng đường.")
+            return
+        }
+        stopWalkGps()
+        lastWalkLoc = null
+        walkGpsDistMeters = 0f
+        walkRoutePoints.clear()
+        WatchStateBus.walkGpsDistanceM = 0
+        WatchStateBus.walkPaceText = ""
+        WatchStateBus.walkRouteJson = "[]"
+        try {
+            val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
+            walkLocationManager = lm
+            if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 4000L, 5f, walkLocationListener, Looper.getMainLooper())
+            } else if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 5000L, 8f, walkLocationListener, Looper.getMainLooper())
+            }
+        } catch (_: Exception) {
+            // ignore location errors
+        }
+    }
+
+    private fun stopWalkGps() {
+        try {
+            walkLocationManager?.removeUpdates(walkLocationListener)
+        } catch (_: Exception) {
+            // ignore
+        }
+        walkLocationManager = null
     }
 
     private fun finishWalkSession(manual: Boolean) {
@@ -692,6 +839,9 @@ class WatchBleService : Service() {
         WatchStateBus.walkCadenceSpm = 0
         idleWalkStreak = 0
         activeWalkStreak = 0
+        stopWalkGps()
+        val gpsDistFinal = WatchStateBus.walkGpsDistanceM
+        val paceFinal = WatchStateBus.walkPaceText
 
         if (walkStartedDynamicHr) {
             walkStartedDynamicHr = false
@@ -714,6 +864,8 @@ class WatchBleService : Service() {
                     put("calories", cal)
                     put("durationMin", durMin)
                     put("avgHr", avgHr)
+                    put("gpsDistanceM", gpsDistFinal)
+                    put("pace", paceFinal)
                     put("time", timeStr)
                 })
                 for (i in 0 until oldArr.length().coerceAtMost(14)) {
@@ -1062,7 +1214,34 @@ class WatchBleService : Service() {
             }
             val nm = getSystemService(NotificationManager::class.java)
             nm?.createNotificationChannel(ch)
+            val alertCh = NotificationChannel(
+                ALERT_CHANNEL_ID,
+                "Cảnh báo pin yếu & chống quên máy",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Cảnh báo khi pin FB058 dưới 15% hoặc mất kết nối đột ngột"
+                enableVibration(true)
+            }
+            nm?.createNotificationChannel(alertCh)
         }
+    }
+
+    private fun postSystemAlert(id: Int, title: String, body: String) {
+        val openIntent = Intent(this, MainActivity::class.java)
+        val pi = PendingIntent.getActivity(
+            this, id, openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_watch)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        nm?.notify(id, n)
     }
 
     private fun buildForegroundNotification(text: String): Notification {
@@ -1276,6 +1455,24 @@ class WatchBleService : Service() {
                 updateForegroundNotification("Đang chờ kết nối lại FB058...")
                 WatchStateBus.emitState()
                 if (!userDisconnected) {
+                    if (WatchStateBus.antiLostEnabled && System.currentTimeMillis() - lastAntiLostAlertAt > 120_000L) {
+                        lastAntiLostAlertAt = System.currentTimeMillis()
+                        postSystemAlert(2002, "📡 Mất kết nối FB058!", "Đồng hồ vừa rời xa điện thoại — kiểm tra xem bạn có quên máy không nhé.")
+                        try {
+                            val vib: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+                            } else {
+                                @Suppress("DEPRECATION")
+                                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                vib?.vibrate(VibrationEffect.createOneShot(450L, VibrationEffect.DEFAULT_AMPLITUDE))
+                            } else {
+                                @Suppress("DEPRECATION")
+                                vib?.vibrate(450L)
+                            }
+                        } catch (_: Exception) { /* ignore */ }
+                    }
                     handler.removeCallbacks(reconnectRunnable)
                     handler.postDelayed(reconnectRunnable, 4_000L)
                 }
@@ -1380,6 +1577,14 @@ class WatchBleService : Service() {
                 if (data.isNotEmpty()) {
                     WatchStateBus.battery = data[0].toInt() and 0xFF
                     WatchStateBus.addLog("ok", "Pin thật: ${WatchStateBus.battery}%")
+                    val now = System.currentTimeMillis()
+                    if (WatchStateBus.battery in 1..15 && now - lastLowBatteryAlertAt > 3 * 60 * 60_000L) {
+                        lastLowBatteryAlertAt = now
+                        postSystemAlert(2001, "🔋 Pin FB058 yếu (${WatchStateBus.battery}%)", "Hãy sạc đồng hồ GOOJODOQ FB058 sớm để không gián đoạn theo dõi.")
+                        WatchStateBus.addLog("warn", "Cảnh báo pin đồng hồ yếu: ${WatchStateBus.battery}%!")
+                    } else if (WatchStateBus.battery > 20) {
+                        lastLowBatteryAlertAt = 0L
+                    }
                     WatchStateBus.emitState()
                 }
             }

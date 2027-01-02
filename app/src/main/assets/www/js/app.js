@@ -83,6 +83,9 @@
     if (id === 'remoteCameraModal' && typeof stopRemoteCameraStream === 'function') {
       stopRemoteCameraStream(true);
     }
+    if (id === 'breathingModal' && typeof stopBreathingSession === 'function') {
+      stopBreathingSession();
+    }
   }
 
   // ==================== AUDIO & VOICE COACH ====================
@@ -1185,13 +1188,17 @@
     if ($('bodyWeightInput') && !$('bodyWeightInput').matches(':focus') && m.weight) $('bodyWeightInput').value = m.weight;
     if ($('bodyHeightInput') && !$('bodyHeightInput').matches(':focus') && m.height) $('bodyHeightInput').value = m.height;
     if ($('bodyWaistInput') && !$('bodyWaistInput').matches(':focus') && m.waist) $('bodyWaistInput').value = m.waist;
+    if ($('bodyAgeInput') && !$('bodyAgeInput').matches(':focus') && m.age) $('bodyAgeInput').value = m.age;
+    if ($('bodyGenderSelect') && m.gender) $('bodyGenderSelect').value = m.gender;
 
     if (m.weight && m.height) {
       const hm = m.height / 100;
       const bmi = m.weight / (hm * hm);
       const bmiLabel = bmi < 18.5 ? 'Gầy' : bmi < 23 ? 'Chuẩn' : bmi < 25 ? 'Hơi dư' : 'Cần giảm';
       if ($('bmiBadge')) $('bmiBadge').textContent = 'BMI ' + bmi.toFixed(1) + ' (' + bmiLabel + ')';
-      const bmr = 10 * m.weight + 6.25 * m.height - 5 * 25 + 5;
+      const age = Number(m.age) || 25;
+      const isFemale = m.gender === 'female';
+      const bmr = 10 * m.weight + 6.25 * m.height - 5 * age + (isFemale ? -161 : 5);
       const tdee = bmr * 1.375;
       const cutKcal = Math.max(1300, Math.round(tdee - 400));
       const proteinG = Math.round(m.weight * 1.8);
@@ -1347,6 +1354,98 @@
     }
     playBeep(980, 90);
     showToast('📸 Đã chụp ảnh từ xa qua FB058!');
+  }
+
+  // ==================== GUIDED BREATHING WITH LIVE HR (v2.5.0) ====================
+  const breathState = { running: false, timerId: null, stepIdx: 0, secLeft: 0 };
+
+  function getBreathSteps() {
+    const p = ($('breathPatternSelect') && $('breathPatternSelect').value) || '478';
+    return p === 'box'
+      ? [{ label: 'Hít vào', sec: 4, cls: 'inhale' }, { label: 'Giữ hơi', sec: 4, cls: 'hold' }, { label: 'Thở ra', sec: 4, cls: 'exhale' }, { label: 'Giữ hơi', sec: 4, cls: 'hold' }]
+      : [{ label: 'Hít vào', sec: 4, cls: 'inhale' }, { label: 'Giữ hơi', sec: 7, cls: 'hold' }, { label: 'Thở ra', sec: 8, cls: 'exhale' }];
+  }
+
+  function updateBreathHrLabel() {
+    const ws = Watch.getStatus();
+    if ($('breathHrText')) {
+      $('breathHrText').textContent = ws.heartRate ? ('♥ Nhịp tim FB058: ' + ws.heartRate + ' BPM') : '♥ Nhịp tim FB058: đang đo...';
+    }
+  }
+
+  function openBreathingModal() {
+    openModal('breathingModal');
+    updateBreathHrLabel();
+  }
+
+  function startBreathingSession() {
+    stopBreathingSession();
+    breathState.running = true;
+    breathState.stepIdx = 0;
+    const steps = getBreathSteps();
+    breathState.secLeft = steps[0].sec;
+    if (Watch.getStatus().bleConnected && Watch.setDynamicHr) Watch.setDynamicHr(true);
+
+    const renderStep = () => {
+      const cur = getBreathSteps()[breathState.stepIdx % getBreathSteps().length];
+      if ($('breathPhaseText')) $('breathPhaseText').textContent = cur.label;
+      if ($('breathSecText')) $('breathSecText').textContent = String(breathState.secLeft);
+      if ($('breathCircle')) $('breathCircle').className = 'breath-circle ' + cur.cls;
+      if ($('breathToggleBtn')) $('breathToggleBtn').textContent = '⏹ Dừng lại';
+      updateBreathHrLabel();
+    };
+    renderStep();
+    breathState.timerId = setInterval(() => {
+      breathState.secLeft -= 1;
+      if (breathState.secLeft <= 0) {
+        const list = getBreathSteps();
+        breathState.stepIdx = (breathState.stepIdx + 1) % list.length;
+        breathState.secLeft = list[breathState.stepIdx].sec;
+        playBeep(breathState.stepIdx === 0 ? 640 : 480, 90);
+      }
+      renderStep();
+    }, 1000);
+  }
+
+  function stopBreathingSession() {
+    if (breathState.running && Watch.getStatus().bleConnected && Watch.setDynamicHr) {
+      Watch.setDynamicHr(false);
+    }
+    breathState.running = false;
+    clearInterval(breathState.timerId);
+    breathState.timerId = null;
+    if ($('breathCircle')) $('breathCircle').className = 'breath-circle';
+    if ($('breathPhaseText')) $('breathPhaseText').textContent = 'Sẵn sàng';
+    if ($('breathSecText')) $('breathSecText').textContent = '--';
+    if ($('breathToggleBtn')) $('breathToggleBtn').textContent = '▶ Bắt đầu thở';
+  }
+
+  function renderWalkRouteSvg(svgEl, pts) {
+    if (!svgEl) return;
+    if (!Array.isArray(pts) || pts.length < 2) {
+      svgEl.classList.add('hidden');
+      svgEl.innerHTML = '';
+      return;
+    }
+    svgEl.classList.remove('hidden');
+    let minLat = pts[0][0], maxLat = pts[0][0], minLon = pts[0][1], maxLon = pts[0][1];
+    pts.forEach((p) => {
+      if (p[0] < minLat) minLat = p[0];
+      if (p[0] > maxLat) maxLat = p[0];
+      if (p[1] < minLon) minLon = p[1];
+      if (p[1] > maxLon) maxLon = p[1];
+    });
+    const spanLat = Math.max(0.0001, maxLat - minLat);
+    const spanLon = Math.max(0.0001, maxLon - minLon);
+    const poly = pts.map((p) => {
+      const x = 10 + ((p[1] - minLon) / spanLon) * 180;
+      const y = 54 - ((p[0] - minLat) / spanLat) * 44;
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+    const last = poly.split(' ').pop().split(',');
+    svgEl.innerHTML =
+      '<polyline fill="none" stroke="#34d399" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="' + poly + '" />' +
+      '<circle cx="' + last[0] + '" cy="' + last[1] + '" r="3.5" fill="#a3e635" />';
   }
 
   // ==================== HR / SPO2 HISTORY CHARTS ====================
@@ -1667,11 +1766,21 @@
       if (ws.walkActive) {
         const hrPart = ws.walkAvgHr ? (' • ♥ TB ' + ws.walkAvgHr + ' BPM') : '';
         const spmPart = ws.walkCadenceSpm ? (' • ' + ws.walkCadenceSpm + ' bước/p') : '';
-        $('walkLiveStats').textContent = Number(ws.walkSteps || 0).toLocaleString('vi-VN') + ' bước • ' + (ws.walkDistanceM || 0) + 'm • ~' + (ws.walkCalories || 0) + ' kcal' + spmPart + hrPart;
+        const gpsPart = ws.walkGpsDistanceM > 0 ? (' • GPS ' + ws.walkGpsDistanceM + 'm') : '';
+        const pacePart = ws.walkPaceText ? (' • ' + ws.walkPaceText) : '';
+        $('walkLiveStats').textContent = Number(ws.walkSteps || 0).toLocaleString('vi-VN') + ' bước • ' + (ws.walkDistanceM || 0) + 'm • ~' + (ws.walkCalories || 0) + ' kcal' + spmPart + gpsPart + pacePart + hrPart;
       } else {
         $('walkLiveStats').textContent = 'Đi bộ liên tục ~90s (≥45 bước/phút) app sẽ tự ghi buổi tập & tự đo tim.';
       }
     }
+    if ($('gpsWalkToggle')) {
+      $('gpsWalkToggle').checked = Boolean(ws.gpsWalkEnabled);
+    }
+    renderWalkRouteSvg($('walkRouteSvg'), ws.walkRoute || []);
+    if ($('antiLostToggle')) $('antiLostToggle').checked = Boolean(ws.antiLostEnabled);
+    if ($('powerSavingToggle')) $('powerSavingToggle').checked = Boolean(ws.powerSavingEnabled);
+    if ($('dominantHandSelect')) $('dominantHandSelect').value = ws.rightHandMode ? 'right' : 'left';
+    updateBreathHrLabel();
     if ($('startStopWalkBtn')) {
       $('startStopWalkBtn').textContent = ws.walkActive ? '⏹ Kết thúc & Tổng kết lên FB058' : '▶ Ghi đi bộ ngay';
       $('startStopWalkBtn').classList.toggle('btn-danger', Boolean(ws.walkActive));
@@ -2401,20 +2510,105 @@
       showToast(e.target.checked ? '🏆 Đã bật tổng kết cuối ngày lúc 21:30 lên FB058!' : 'Đã tắt tổng kết cuối ngày.');
     });
 
+    // Hardware settings, Anti-Lost, GPS Walk, Guided Breathing & Backup (v2.5.0)
+    $('antiLostToggle').addEventListener('change', (e) => {
+      Watch.setAntiLostEnabled(e.target.checked);
+      showToast(e.target.checked ? '📡 Đã bật cảnh báo chống quên máy (Anti-Lost)!' : 'Đã tắt cảnh báo chống quên máy.');
+    });
+    $('powerSavingToggle').addEventListener('change', (e) => {
+      Watch.setPowerSaving(e.target.checked);
+      showToast(e.target.checked ? '⚡ Đã bật Tiết kiệm pin phần cứng trên FB058!' : 'Đã tắt Tiết kiệm pin trên FB058.');
+    });
+    $('dominantHandSelect').addEventListener('change', (e) => {
+      const right = e.target.value === 'right';
+      Watch.setDominantHand(right);
+      showToast('⌚ Đã đặt tay đeo đồng hồ: ' + (right ? 'Tay phải' : 'Tay trái') + '!');
+    });
+    $('gpsWalkToggle').addEventListener('change', (e) => {
+      if (e.target.checked && Watch.requestLocationPermission) Watch.requestLocationPermission();
+      Watch.setGpsWalkEnabled(e.target.checked);
+      showToast(e.target.checked ? '🗺 Đã bật ghi bản đồ GPS & Pace khi đi bộ/chạy!' : 'Đã tắt ghi GPS.');
+    });
+    $('openBreathingBtn').addEventListener('click', openBreathingModal);
+    $('breathToggleBtn').addEventListener('click', () => {
+      if (breathState.running) stopBreathingSession();
+      else startBreathingSession();
+    });
+    $('breathPatternSelect').addEventListener('change', () => {
+      if (breathState.running) startBreathingSession();
+    });
+    $('exportBackupBtn').addEventListener('click', () => {
+      try {
+        const bundle = {
+          app: 'GOOJODOQ AI Fit',
+          version: '2.5.0',
+          exportedAt: new Date().toISOString(),
+          workoutState: Store.getState(),
+          hrHistory: loadMetricHistory(HR_HIST_KEY),
+          spo2History: loadMetricHistory(SPO2_HIST_KEY),
+          bodyMetrics: loadBodyMetrics(),
+          weightHistory: loadMetricHistory(WEIGHT_HIST_KEY)
+        };
+        const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'goojodoq-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('💾 Đã xuất file sao lưu toàn bộ dữ liệu!');
+      } catch (e) {
+        showToast('Lỗi xuất file sao lưu: ' + e.message);
+      }
+    });
+    $('importBackupBtn').addEventListener('click', () => $('importBackupInput').click());
+    $('importBackupInput').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(String(reader.result || '{}'));
+          if (data.workoutState) Store.saveState(data.workoutState);
+          if (Array.isArray(data.hrHistory)) localStorage.setItem(HR_HIST_KEY, JSON.stringify(data.hrHistory));
+          if (Array.isArray(data.spo2History)) localStorage.setItem(SPO2_HIST_KEY, JSON.stringify(data.spo2History));
+          if (data.bodyMetrics && typeof data.bodyMetrics === 'object') localStorage.setItem(BODY_METRICS_KEY, JSON.stringify(data.bodyMetrics));
+          if (Array.isArray(data.weightHistory)) localStorage.setItem(WEIGHT_HIST_KEY, JSON.stringify(data.weightHistory));
+          renderHeader();
+          renderPlanTab();
+          renderChat();
+          renderWatchTab();
+          showToast('📥 Đã khôi phục toàn bộ dữ liệu thành công!');
+        } catch (err) {
+          showToast('File sao lưu không hợp lệ: ' + err.message);
+        } finally {
+          e.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    });
+
     // Body Metrics & Fat-Loss Macro Tracker
     $('saveBodyMetricsBtn').addEventListener('click', () => {
       const w = parseFloat($('bodyWeightInput').value);
       const h = parseFloat($('bodyHeightInput').value);
       const waist = parseFloat($('bodyWaistInput').value) || 0;
+      const age = Math.max(12, Math.min(90, parseInt($('bodyAgeInput').value, 10) || 25));
+      const gender = $('bodyGenderSelect').value === 'female' ? 'female' : 'male';
       if (!w || w < 30 || w > 200 || !h || h < 120 || h > 220) {
         showToast('Hãy nhập cân nặng (30–200kg) và chiều cao (120–220cm) hợp lệ nhé!');
         return;
       }
-      const metrics = { weight: w, height: h, waist: waist, updatedAt: Date.now() };
+      const metrics = { weight: w, height: h, waist: waist, age: age, gender: gender, updatedAt: Date.now() };
       try { localStorage.setItem(BODY_METRICS_KEY, JSON.stringify(metrics)); } catch (e) { /* ignore */ }
       pushMetricSample(WEIGHT_HIST_KEY, w);
       renderBodyMetrics();
-      showToast('💾 Đã lưu cân nặng ' + w + 'kg & cập nhật mục tiêu Calo / Protein!');
+      if (Watch.syncUserInfoToWatch) {
+        Watch.syncUserInfoToWatch(Math.round(h), Math.round(w), age, gender === 'female');
+      }
+      showToast('💾 Đã lưu ' + w + 'kg & đồng bộ thông số vào chip FB058!');
     });
     $('askAiBodyBtn').addEventListener('click', () => {
       const m = loadBodyMetrics();

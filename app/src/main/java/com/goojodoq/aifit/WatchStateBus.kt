@@ -102,6 +102,15 @@ object WatchStateBus {
     var sedentaryEnabled: Boolean = true
     var dailySummaryEnabled: Boolean = true
 
+    // Hardware profile, battery/anti-lost alerts & outdoor GPS route (v2.5.0)
+    var powerSavingEnabled: Boolean = false
+    var rightHandMode: Boolean = false
+    var antiLostEnabled: Boolean = false
+    var gpsWalkEnabled: Boolean = false
+    var walkGpsDistanceM: Int = 0
+    var walkPaceText: String = ""
+    var walkRouteJson: String = "[]"
+
     private val scannedMap = LinkedHashMap<String, ScannedDevice>()
     private val logs = ArrayDeque<LogItem>()
     private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
@@ -201,6 +210,13 @@ object WatchStateBus {
             root.put("notifFilterMode", notifFilterMode)
             root.put("sedentaryEnabled", sedentaryEnabled)
             root.put("dailySummaryEnabled", dailySummaryEnabled)
+            root.put("powerSavingEnabled", powerSavingEnabled)
+            root.put("rightHandMode", rightHandMode)
+            root.put("antiLostEnabled", antiLostEnabled)
+            root.put("gpsWalkEnabled", gpsWalkEnabled)
+            root.put("walkGpsDistanceM", walkGpsDistanceM)
+            root.put("walkPaceText", walkPaceText)
+            root.put("walkRouteJson", walkRouteJson)
 
             val devArr = JSONArray()
             scannedMap.values.sortedByDescending { it.rssi }.take(20).forEach { d ->

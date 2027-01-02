@@ -62,6 +62,15 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         )
     }
 
+    private val locationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        WatchStateBus.addLog(
+            if (granted) "ok" else "warn",
+            if (granted) "Đã cấp quyền Vị trí GPS cho bản đồ đi bộ/chạy!" else "Bạn chưa cấp quyền Vị trí GPS."
+        )
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -590,6 +599,53 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
             runOnUiThread {
                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                     cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun syncUserInfoToWatch(heightCm: Int, weightKg: Int, age: Int, female: Boolean) {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SET_USER_INFO) {
+                putExtra(WatchBleService.EXTRA_HEIGHT_CM, heightCm)
+                putExtra(WatchBleService.EXTRA_WEIGHT_KG, weightKg)
+                putExtra(WatchBleService.EXTRA_AGE, age)
+                putExtra(WatchBleService.EXTRA_FEMALE, female)
+            }
+        }
+
+        @JavascriptInterface
+        fun setDominantHand(rightHand: Boolean) {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SET_DOMINANT_HAND) {
+                putExtra(WatchBleService.EXTRA_RIGHT_HAND, rightHand)
+            }
+        }
+
+        @JavascriptInterface
+        fun setPowerSaving(enabled: Boolean) {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SET_POWER_SAVING) {
+                putExtra(WatchBleService.EXTRA_ENABLED, enabled)
+            }
+        }
+
+        @JavascriptInterface
+        fun setAntiLostEnabled(enabled: Boolean) {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SET_ANTI_LOST) {
+                putExtra(WatchBleService.EXTRA_ENABLED, enabled)
+            }
+        }
+
+        @JavascriptInterface
+        fun setGpsWalkEnabled(enabled: Boolean) {
+            WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_SET_GPS_WALK) {
+                putExtra(WatchBleService.EXTRA_ENABLED, enabled)
+            }
+        }
+
+        @JavascriptInterface
+        fun requestLocationPermission() {
+            runOnUiThread {
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
                 }
             }
         }

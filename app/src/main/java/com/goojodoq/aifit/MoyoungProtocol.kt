@@ -27,6 +27,8 @@ object MoyoungProtocol {
 
     // Command opcodes (MoyoungConstants)
     const val CMD_SET_ALARM_CLOCK = 17
+    const val CMD_SET_USER_INFO = 18
+    const val CMD_SET_DOMINANT_HAND = 20
     const val CMD_SET_GOAL_STEP = 22
     const val CMD_SET_TIMING_MEASURE_HR = 31
     const val CMD_QUERY_TIMING_MEASURE_HR = 47
@@ -49,6 +51,7 @@ object MoyoungProtocol {
     const val CMD_TRIGGER_MEASURE_SPO2 = 107
     const val CMD_TRIGGER_MEASURE_HR = 109
     const val CMD_SET_MUSIC_STATE = 123
+    const val CMD_SET_POWER_SAVING = 148 // 0x94
     const val CMD_SET_SUNRISE_SUNSET = 181
     const val CMD_ADVANCED_QUERY = 185 // 0xB9
 
@@ -305,6 +308,20 @@ object MoyoungProtocol {
 
     /** CMD_FIND_MY_PHONE (98) outgoing stop payload. */
     fun findPhoneStopPayload(): ByteArray = byteArrayOf(0xFF.toByte())
+
+    /** CMD_SET_USER_INFO (18): [heightCm, weightKg, age, sex (0=male, 1=female)]. */
+    fun userInfoPayload(heightCm: Int, weightKg: Int, age: Int, female: Boolean): ByteArray = byteArrayOf(
+        heightCm.coerceIn(100, 220).toByte(),
+        weightKg.coerceIn(30, 200).toByte(),
+        age.coerceIn(10, 99).toByte(),
+        if (female) 1 else 0
+    )
+
+    /** CMD_SET_DOMINANT_HAND (20): [0=left, 1=right]. */
+    fun dominantHandPayload(rightHand: Boolean): ByteArray = byteArrayOf(if (rightHand) 1 else 0)
+
+    /** CMD_SET_POWER_SAVING (0x94): [0=off, 1=on]. */
+    fun powerSavingPayload(enabled: Boolean): ByteArray = byteArrayOf(if (enabled) 1 else 0)
 
     data class SleepSummary(
         val totalMin: Int,

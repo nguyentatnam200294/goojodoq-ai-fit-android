@@ -73,6 +73,13 @@
     notifFilterMode: 'smart',
     sedentaryEnabled: true,
     dailySummaryEnabled: true,
+    powerSavingEnabled: false,
+    rightHandMode: false,
+    antiLostEnabled: false,
+    gpsWalkEnabled: false,
+    walkGpsDistanceM: 0,
+    walkPaceText: '',
+    walkRoute: [],
     scannedDevices: [],
     listeners: new Set(),
     logListeners: new Set()
@@ -176,6 +183,18 @@
       state.notifFilterMode = s.notifFilterMode === 'all' ? 'all' : 'smart';
       state.sedentaryEnabled = typeof s.sedentaryEnabled === 'boolean' ? s.sedentaryEnabled : true;
       state.dailySummaryEnabled = typeof s.dailySummaryEnabled === 'boolean' ? s.dailySummaryEnabled : true;
+      state.powerSavingEnabled = Boolean(s.powerSavingEnabled);
+      state.rightHandMode = Boolean(s.rightHandMode);
+      state.antiLostEnabled = Boolean(s.antiLostEnabled);
+      state.gpsWalkEnabled = Boolean(s.gpsWalkEnabled);
+      state.walkGpsDistanceM = Number(s.walkGpsDistanceM) || 0;
+      state.walkPaceText = String(s.walkPaceText || '');
+      if (s.walkRouteJson) {
+        try {
+          const parsedRoute = JSON.parse(s.walkRouteJson);
+          if (Array.isArray(parsedRoute)) state.walkRoute = parsedRoute;
+        } catch (e) { /* ignore */ }
+      }
       state.scannedDevices = Array.isArray(s.scannedDevices) ? s.scannedDevices : [];
       emit();
     } catch (e) {
@@ -263,6 +282,13 @@
       notifFilterMode: state.notifFilterMode,
       sedentaryEnabled: state.sedentaryEnabled,
       dailySummaryEnabled: state.dailySummaryEnabled,
+      powerSavingEnabled: state.powerSavingEnabled,
+      rightHandMode: state.rightHandMode,
+      antiLostEnabled: state.antiLostEnabled,
+      gpsWalkEnabled: state.gpsWalkEnabled,
+      walkGpsDistanceM: state.walkGpsDistanceM,
+      walkPaceText: state.walkPaceText,
+      walkRoute: state.walkRoute,
       scannedDevices: state.scannedDevices,
       isSecure: true,
       supportsBle: hasNative(),
@@ -512,6 +538,30 @@
     if (hasNative()) global.AndroidWatch.requestCameraPermission();
   }
 
+  function syncUserInfoToWatch(heightCm, weightKg, age, female) {
+    if (hasNative()) global.AndroidWatch.syncUserInfoToWatch(Number(heightCm) || 170, Number(weightKg) || 68, Number(age) || 25, Boolean(female));
+  }
+
+  function setDominantHand(rightHand) {
+    if (hasNative()) global.AndroidWatch.setDominantHand(Boolean(rightHand));
+  }
+
+  function setPowerSaving(enabled) {
+    if (hasNative()) global.AndroidWatch.setPowerSaving(Boolean(enabled));
+  }
+
+  function setAntiLostEnabled(enabled) {
+    if (hasNative()) global.AndroidWatch.setAntiLostEnabled(Boolean(enabled));
+  }
+
+  function setGpsWalkEnabled(enabled) {
+    if (hasNative()) global.AndroidWatch.setGpsWalkEnabled(Boolean(enabled));
+  }
+
+  function requestLocationPermission() {
+    if (hasNative()) global.AndroidWatch.requestLocationPermission();
+  }
+
   const cameraShutterListeners = new Set();
   const cameraClosedListeners = new Set();
   global.onNativeWatchShutter = function () {
@@ -705,6 +755,12 @@
     setDailySummaryEnabled: setDailySummaryEnabled,
     setWatchCameraMode: setWatchCameraMode,
     requestCameraPermission: requestCameraPermission,
+    syncUserInfoToWatch: syncUserInfoToWatch,
+    setDominantHand: setDominantHand,
+    setPowerSaving: setPowerSaving,
+    setAntiLostEnabled: setAntiLostEnabled,
+    setGpsWalkEnabled: setGpsWalkEnabled,
+    requestLocationPermission: requestLocationPermission,
     onCameraShutter: onCameraShutter,
     onCameraClosed: onCameraClosed,
     openGoogleMapsNav: openGoogleMapsNav,
