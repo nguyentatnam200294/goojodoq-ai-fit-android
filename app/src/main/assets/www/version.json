@@ -1,6 +1,6 @@
 {
-  "appVersion": "5.0.1",
-  "buildTime": "2027-01-02T16:56:00+07:00",
-  "title": "GOOJODOQ AI Fit v5.0.1 — Sửa lỗi hiển thị chữ khi nhập liệu",
-  "notes": "Bật chuẩn nền tối color-scheme: dark và sửa dứt điểm ô nhập số/chữ bị trùng màu trắng trong phần Lập Giáo Trình Chuẩn Cá Nhân, Gemini API Key và Chỉ số cơ thể."
+  "appVersion": "5.0.2",
+  "buildTime": "2027-01-02T17:08:00+07:00",
+  "title": "GOOJODOQ AI Fit v5.0.2 — Sửa triệt để ô nhập liệu & Cache CSS",
+  "notes": "Gắn cache-busting ?v=5.0.2 cho CSS/JS, tắt lớp transform/blur gây lỗi không hiện chữ trên Android WebView/MIUI, thêm meta color-scheme dark và làm rõ hộp nhập số nền #2c2c2e chữ trắng sắc nét."
 }
