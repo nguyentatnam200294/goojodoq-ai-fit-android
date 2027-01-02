@@ -171,6 +171,14 @@
           </div>
         </div>
 
+        <!-- Clean Sub-Tabs for Tab 1 -->
+        <div id="planSubTabs" class="subtab-bar" role="tablist" aria-label="Phân mục giáo án">
+          <button class="subtab-pill active" type="button" data-pfilter="today">📅 Hôm nay</button>
+          <button class="subtab-pill" type="button" data-pfilter="nutrition">🍽 Dinh dưỡng</button>
+          <button class="subtab-pill" type="button" data-pfilter="progress">📊 Tiến độ</button>
+        </div>
+
+        <div id="planTodayPane" data-pcat="today">
         <!-- Daily Readiness Score (0-100) -->
         <div class="readiness-bar" id="readinessCard">
           <div id="readinessScoreBadge" class="readiness-score high">--</div>
@@ -179,14 +187,6 @@
             <span id="readinessAdviceText">Kết nối FB058 để tính điểm hồi phục từ giấc ngủ, nhịp tim &amp; nước uống.</span>
           </div>
           <button id="pushReadinessBtn" class="btn btn-ghost btn-xs" type="button">📡</button>
-        </div>
-
-        <!-- Daily Energy & Recovery Check-in -->
-        <div id="checkinBar" class="checkin-bar" aria-label="Trạng thái cơ thể hôm nay">
-          <button class="checkin-pill" type="button" data-mood="great">🔥 Sung sức</button>
-          <button class="checkin-pill" type="button" data-mood="ok">🙂 Ổn</button>
-          <button class="checkin-pill" type="button" data-mood="tired">😮‍💨 Mệt</button>
-          <button class="checkin-pill" type="button" data-mood="sore">🤕 Đau mỏi</button>
         </div>
 
         <!-- Auto-Ticking 4 Daily Health Habits -->
@@ -212,10 +212,13 @@
             <p class="day-summary-meta" id="selectedDayMeta">5 bài • ~22 phút • ~150 kcal</p>
           </div>
           <div class="day-summary-actions">
-            <button id="pushDayToWatchBtn" class="btn btn-ghost btn-sm" type="button">📡 Đẩy lên FB058</button>
-            <button id="openWatchFaceBtn" class="btn btn-ai btn-sm" type="button">🖼 Mặt đồng hồ</button>
             <button id="openAddExerciseBtn" class="btn btn-outline btn-sm" type="button">+ Thêm bài</button>
+            <button id="pushDayToWatchBtn" class="btn btn-ghost btn-sm" type="button">📡 Đẩy FB058</button>
+            <button id="toggleMoreDayActionsBtn" class="btn btn-ghost btn-sm" type="button">⋯ Thêm</button>
+          </div>
+          <div id="moreDayActionsRow" class="more-actions-drawer hidden">
             <button id="openWarmupBtn" class="btn btn-outline btn-sm" type="button">🤸 Khởi động</button>
+            <button id="openWatchFaceBtn" class="btn btn-ai btn-sm" type="button">🖼 Mặt đồng hồ</button>
             <button id="speakDayPlanBtn" class="btn btn-ghost btn-sm" type="button" title="Đọc giáo án hôm nay bằng giọng nói">🔊 Nghe lịch</button>
             <button id="copyDayPlanBtn" class="btn btn-ghost btn-sm" type="button" title="Sao chép giáo án hôm nay">📋 Copy lịch</button>
             <button id="setRestDayBtn" class="btn btn-ghost btn-sm" type="button" title="Chuyển ngày này sang nghỉ phục hồi nhẹ">🧘 Ngày nghỉ</button>
@@ -234,6 +237,9 @@
 
         <!-- Exercise list -->
         <div id="exerciseList" class="exercise-list"></div>
+        </div><!-- /#planTodayPane -->
+
+        <div id="planNutritionPane" data-pcat="nutrition" class="hidden">
 
         <!-- Body Metrics, BMI & Fat-Loss Macro Tracker -->
         <div class="card">
@@ -380,6 +386,16 @@
             <button id="fastingPushWatchBtn" class="btn btn-ghost btn-xs" type="button" title="Đẩy trạng thái lên FB058">📡</button>
           </div>
         </div>
+        </div><!-- /#planNutritionPane -->
+
+        <div id="planProgressPane" data-pcat="progress" class="hidden">
+        <!-- Daily Energy & Recovery Check-in -->
+        <div id="checkinBar" class="checkin-bar" aria-label="Trạng thái cơ thể hôm nay">
+          <button class="checkin-pill" type="button" data-mood="great">🔥 Sung sức</button>
+          <button class="checkin-pill" type="button" data-mood="ok">🙂 Ổn</button>
+          <button class="checkin-pill" type="button" data-mood="tired">😮‍💨 Mệt</button>
+          <button class="checkin-pill" type="button" data-mood="sore">🤕 Đau mỏi</button>
+        </div>
 
         <!-- 7-Day Weekly Analytics Report -->
         <div class="card">
@@ -405,14 +421,19 @@
           <svg id="weeklyBarsSvg" viewBox="0 0 210 66" class="weekly-svg"></svg>
           <div class="setting-sub" id="weeklyStatsText" style="margin-top:6px;">0 buổi tập • 0 phút • ~0 kcal</div>
           <div class="setting-sub" id="weeklyVerdictText" style="margin-top:3px; color:#6ee7b7;">Hoàn thành buổi tập đầu tiên để AI đánh giá tiến độ tuần nhé!</div>
-          <div id="badgesShelf" class="badges-shelf"></div>
-          <div id="prWallGrid" class="pr-wall-grid"></div>
-          <div class="setting-sub" style="margin-top:10px;">💪 Cân bằng nhóm cơ tuần này:</div>
-          <div id="muscleBalanceBox" class="muscle-balance-box"></div>
-          <div class="setting-sub" style="margin-top:8px;">Bản đồ nhiệt vận động 28 ngày:</div>
-          <div id="activityHeatmap" class="heatmap-grid"></div>
-          <div class="setting-sub" style="margin-top:10px;">📜 Nhật ký buổi tập gần đây:</div>
-          <div id="workoutHistoryList" class="wk-hist-list"></div>
+          <details class="clean-details">
+            <summary>🏅 Huy hiệu, Kỷ lục PR, Nhóm cơ &amp; Nhật ký</summary>
+            <div class="clean-details-body">
+              <div id="badgesShelf" class="badges-shelf"></div>
+              <div id="prWallGrid" class="pr-wall-grid"></div>
+              <div class="setting-sub" style="margin-top:10px;">💪 Cân bằng nhóm cơ tuần này:</div>
+              <div id="muscleBalanceBox" class="muscle-balance-box"></div>
+              <div class="setting-sub" style="margin-top:8px;">Bản đồ nhiệt vận động 28 ngày:</div>
+              <div id="activityHeatmap" class="heatmap-grid"></div>
+              <div class="setting-sub" style="margin-top:10px;">📜 Nhật ký buổi tập gần đây:</div>
+              <div id="workoutHistoryList" class="wk-hist-list"></div>
+            </div>
+          </details>
         </div>
 
         <!-- Upgrade history -->
@@ -426,6 +447,7 @@
           </button>
           <div id="upgradeHistoryList" class="history-list hidden"></div>
         </div>
+        </div><!-- /#planProgressPane -->
       </section>
 
       <!-- ==================== TAB 2: TẬP NGAY ==================== -->
@@ -443,6 +465,13 @@
           </div>
         </div>
 
+        <!-- 2-Mode Workout Switcher -->
+        <div id="workoutModeSwitch" class="subtab-bar" role="tablist" aria-label="Chế độ tập">
+          <button class="subtab-pill active" type="button" data-wmode="plan">🏋 Theo Giáo Án</button>
+          <button class="subtab-pill" type="button" data-wmode="hiit">⚡ Tabata / HIIT / EMOM</button>
+        </div>
+
+        <div id="workoutMainPane">
         <!-- Mini FB058 Watch Screen Mirror -->
         <div class="workout-watch-bar">
           <div class="mini-watch-bezel" id="workoutWatchPreview">
@@ -526,9 +555,10 @@
             <span id="wkMusicLabel" class="mini-music-label">🎵 Điều khiển nhạc</span>
           </div>
         </div>
+        </div><!-- /#workoutMainPane -->
 
         <!-- Dedicated Tabata / HIIT Fat-Burn Timer -->
-        <div class="card" style="margin-top:12px;">
+        <div id="workoutHiitPane" class="card hidden" style="margin-top:4px;">
           <div class="section-head" style="margin:0 0 6px;">
             <h3 class="card-title" style="margin:0;">⚡ Tabata / HIIT / EMOM Đốt mỡ</h3>
             <span class="inline-tag" id="hiitPhaseBadge">Sẵn sàng</span>
@@ -648,10 +678,10 @@
 
         <!-- Tab 4 Category Quick-Filter Pills -->
         <div id="watchFilterBar" class="watch-filter-bar" role="tablist" aria-label="Lọc mục đồng hồ">
-          <button class="wfilter-pill active" type="button" data-wfilter="all">Tất cả</button>
-          <button class="wfilter-pill" type="button" data-wfilter="health">❤️ Sức khỏe</button>
+          <button class="wfilter-pill active" type="button" data-wfilter="health">❤️ Sức khỏe</button>
           <button class="wfilter-pill" type="button" data-wfilter="tools">⚡ Tiện ích</button>
           <button class="wfilter-pill" type="button" data-wfilter="connect">📡 Kết nối</button>
+          <button class="wfilter-pill" type="button" data-wfilter="all">Tất cả</button>
         </div>
 
         <!-- Live Sensors Card (Native BLE MoYoung V2) -->
@@ -695,51 +725,55 @@
             </select>
           </div>
 
-          <div class="charts-grid">
-            <div class="chart-box">
-              <div class="chart-head">
-                <span>Biểu đồ Nhịp tim</span>
-                <strong id="hrStatsText">--</strong>
+          <details class="clean-details">
+            <summary>📈 Biểu đồ chi tiết, Bước 7 ngày &amp; Stress</summary>
+            <div class="clean-details-body">
+              <div class="charts-grid" style="margin-top:0;">
+                <div class="chart-box">
+                  <div class="chart-head">
+                    <span>Biểu đồ Nhịp tim</span>
+                    <strong id="hrStatsText">--</strong>
+                  </div>
+                  <svg id="hrHistoryChart" viewBox="0 0 200 44" class="sparkline" preserveAspectRatio="none"></svg>
+                </div>
+                <div class="chart-box">
+                  <div class="chart-head">
+                    <span>Biểu đồ SpO₂</span>
+                    <strong id="spo2StatsText">--</strong>
+                  </div>
+                  <svg id="spo2HistoryChart" viewBox="0 0 200 44" class="sparkline" preserveAspectRatio="none"></svg>
+                </div>
               </div>
-              <svg id="hrHistoryChart" viewBox="0 0 200 44" class="sparkline" preserveAspectRatio="none"></svg>
-            </div>
-            <div class="chart-box">
-              <div class="chart-head">
-                <span>Biểu đồ SpO₂</span>
-                <strong id="spo2StatsText">--</strong>
+              <div class="chart-box" style="margin-top:8px;">
+                <div class="chart-head">
+                  <span>👟 Bước chân 7 ngày qua</span>
+                  <strong id="steps7DaySummary">Chưa có dữ liệu</strong>
+                </div>
+                <svg id="steps7DaySvg" viewBox="0 0 210 56" class="weekly-svg"></svg>
               </div>
-              <svg id="spo2HistoryChart" viewBox="0 0 200 44" class="sparkline" preserveAspectRatio="none"></svg>
+              <div class="sensor-controls-row" style="margin-top:8px;">
+                <button id="queryPastHrBtn" class="btn btn-outline btn-xs" type="button">↻ Kéo lịch sử tim</button>
+                <button id="openBreathingBtn" class="btn btn-ai btn-xs" type="button">🫁 Hít thở hạ tim</button>
+                <label class="inline-controls" style="font-size:0.72rem; color:var(--muted);">
+                  <span>Cảnh báo tim &gt;</span>
+                  <select id="hrAlertMaxSelect" class="time-input">
+                    <option value="150">150</option>
+                    <option value="160">160</option>
+                    <option value="170" selected>170</option>
+                    <option value="180">180</option>
+                    <option value="190">190</option>
+                  </select>
+                </label>
+              </div>
+              <div class="stress-bar-row">
+                <div class="stress-info">
+                  <span>🧠 Căng thẳng (Stress): <strong id="sensorStressVal">--</strong></span>
+                  <small id="sensorStressSub">Bấm Đọc Stress để kéo dữ liệu từ chip FB058</small>
+                </div>
+                <button id="syncStressBtn" class="btn btn-outline btn-xs" type="button">↻ Đọc Stress</button>
+              </div>
             </div>
-          </div>
-          <div class="chart-box" style="margin-top:8px;">
-            <div class="chart-head">
-              <span>👟 Bước chân 7 ngày qua</span>
-              <strong id="steps7DaySummary">Chưa có dữ liệu</strong>
-            </div>
-            <svg id="steps7DaySvg" viewBox="0 0 210 56" class="weekly-svg"></svg>
-          </div>
-
-          <div class="sensor-controls-row" style="margin-top:8px;">
-            <button id="queryPastHrBtn" class="btn btn-outline btn-xs" type="button">↻ Kéo lịch sử tim</button>
-            <button id="openBreathingBtn" class="btn btn-ai btn-xs" type="button">🫁 Hít thở hạ tim</button>
-            <label class="inline-controls" style="font-size:0.72rem; color:var(--muted);">
-              <span>Cảnh báo tim &gt;</span>
-              <select id="hrAlertMaxSelect" class="time-input">
-                <option value="150">150</option>
-                <option value="160">160</option>
-                <option value="170" selected>170</option>
-                <option value="180">180</option>
-                <option value="190">190</option>
-              </select>
-            </label>
-          </div>
-          <div class="stress-bar-row">
-            <div class="stress-info">
-              <span>🧠 Căng thẳng (Stress): <strong id="sensorStressVal">--</strong></span>
-              <small id="sensorStressSub">Bấm Đọc Stress để kéo dữ liệu từ chip FB058</small>
-            </div>
-            <button id="syncStressBtn" class="btn btn-outline btn-xs" type="button">↻ Đọc Stress</button>
-          </div>
+          </details>
         </div>
 
         <!-- Auto-Detect Walking / Running Card -->
@@ -890,50 +924,55 @@
         <div class="card" data-wcat="tools">
           <h3 class="card-title">⏰ Báo thức cổ tay &amp; Thói quen</h3>
           <div id="watchAlarmsList" class="alarm-list"></div>
-          <div class="setting-row" style="margin-top:8px;">
-            <div>
-              <div class="setting-name">👟 Mục tiêu bước chân / ngày</div>
-              <div class="setting-sub">Ghi thẳng vào đồng hồ FB058</div>
+          <details class="clean-details">
+            <summary>💧 Thói quen &amp; nhắc nhở (4 mục)</summary>
+            <div class="clean-details-body">
+              <div class="setting-row" style="border-top:none; padding-top:0;">
+                <div>
+                  <div class="setting-name">👟 Mục tiêu bước chân / ngày</div>
+                  <div class="setting-sub">Ghi thẳng vào đồng hồ FB058</div>
+                </div>
+                <select id="goalStepsSelect" class="time-input">
+                  <option value="6000">6.000 bước</option>
+                  <option value="8000" selected>8.000 bước</option>
+                  <option value="10000">10.000 bước</option>
+                  <option value="12000">12.000 bước</option>
+                </select>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-name">💧 Nhắc uống nước lên FB058</div>
+                  <div class="setting-sub">Tự nhắc từ 7h sáng – 21h tối</div>
+                </div>
+                <select id="waterReminderSelect" class="time-input">
+                  <option value="0" selected>Tắt</option>
+                  <option value="45">Mỗi 45 phút</option>
+                  <option value="60">Mỗi 60 phút</option>
+                  <option value="90">Mỗi 90 phút</option>
+                </select>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-name">🪑 Nhắc chống ngồi lâu (60 phút)</div>
+                  <div class="setting-sub">Rung FB058 nếu ngồi yên 1 giờ (8h–21h)</div>
+                </div>
+                <label class="switch">
+                  <input id="sedentaryToggle" type="checkbox" checked />
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-name">🏆 Tổng kết cuối ngày (21:30)</div>
+                  <div class="setting-sub">Tự đẩy bước chân &amp; calo hôm nay lên FB058</div>
+                </div>
+                <label class="switch">
+                  <input id="dailySummaryToggle" type="checkbox" checked />
+                  <span class="slider"></span>
+                </label>
+              </div>
             </div>
-            <select id="goalStepsSelect" class="time-input">
-              <option value="6000">6.000 bước</option>
-              <option value="8000" selected>8.000 bước</option>
-              <option value="10000">10.000 bước</option>
-              <option value="12000">12.000 bước</option>
-            </select>
-          </div>
-          <div class="setting-row">
-            <div>
-              <div class="setting-name">💧 Nhắc uống nước lên FB058</div>
-              <div class="setting-sub">Tự nhắc từ 7h sáng – 21h tối</div>
-            </div>
-            <select id="waterReminderSelect" class="time-input">
-              <option value="0" selected>Tắt</option>
-              <option value="45">Mỗi 45 phút</option>
-              <option value="60">Mỗi 60 phút</option>
-              <option value="90">Mỗi 90 phút</option>
-            </select>
-          </div>
-          <div class="setting-row">
-            <div>
-              <div class="setting-name">🪑 Nhắc chống ngồi lâu (60 phút)</div>
-              <div class="setting-sub">Rung FB058 nếu ngồi yên 1 giờ (8h–21h)</div>
-            </div>
-            <label class="switch">
-              <input id="sedentaryToggle" type="checkbox" checked />
-              <span class="slider"></span>
-            </label>
-          </div>
-          <div class="setting-row">
-            <div>
-              <div class="setting-name">🏆 Tổng kết cuối ngày (21:30)</div>
-              <div class="setting-sub">Tự đẩy bước chân &amp; calo hôm nay lên FB058</div>
-            </div>
-            <label class="switch">
-              <input id="dailySummaryToggle" type="checkbox" checked />
-              <span class="slider"></span>
-            </label>
-          </div>
+          </details>
         </div>
 
         <!-- Pomodoro Focus Timer Card -->
@@ -1011,122 +1050,127 @@
               <span class="slider"></span>
             </label>
           </div>
-          <div class="setting-row">
-            <div>
-              <div class="setting-name">🛡 Lọc thông báo thông minh</div>
-              <div class="setting-sub">Chặn app rác, chỉ giữ Zalo / SMS / Ngân hàng</div>
+          <details class="clean-details">
+            <summary>⚙️ Tùy chỉnh phần cứng FB058 &amp; Ghi chú nhanh</summary>
+            <div class="clean-details-body">
+              <div class="setting-row" style="border-top:none; padding-top:0;">
+                <div>
+                  <div class="setting-name">🛡 Lọc thông báo thông minh</div>
+                  <div class="setting-sub">Chặn app rác, chỉ giữ Zalo / SMS / Ngân hàng</div>
+                </div>
+                <select id="notifFilterSelect" class="time-input">
+                  <option value="smart" selected>Thông minh</option>
+                  <option value="all">Tất cả app</option>
+                </select>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-name">🌙 Không làm phiền ban đêm</div>
+                  <div class="setting-sub">Tắt rung FB058 từ 23:00 – 06:00 (trừ cuộc gọi)</div>
+                </div>
+                <label class="switch">
+                  <input id="dndToggle" type="checkbox" checked />
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-name">📡 Cảnh báo chống quên máy (Anti-Lost)</div>
+                  <div class="setting-sub">Báo rung khi FB058 mất kết nối Bluetooth đột ngột</div>
+                </div>
+                <label class="switch">
+                  <input id="antiLostToggle" type="checkbox" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-name">⚡ Tiết kiệm pin phần cứng FB058</div>
+                  <div class="setting-sub">Gửi lệnh 0x94 trực tiếp vào chip đồng hồ</div>
+                </div>
+                <label class="switch">
+                  <input id="powerSavingToggle" type="checkbox" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-name">⌚ Tay đeo đồng hồ</div>
+                  <div class="setting-sub">Tối ưu cảm biến lắc tay sáng màn</div>
+                </div>
+                <select id="dominantHandSelect" class="time-input">
+                  <option value="left" selected>Tay trái</option>
+                  <option value="right">Tay phải</option>
+                </select>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-name">✋ Lắc cổ tay sáng màn (FB058)</div>
+                  <div class="setting-sub">Gửi lệnh phần cứng CMD 24 bật/tắt Quick View</div>
+                </div>
+                <label class="switch">
+                  <input id="quickViewToggle" type="checkbox" checked />
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-name">🌙 Tắt lắc tay sáng màn ban đêm (22h–07h)</div>
+                  <div class="setting-sub">Tránh chói mắt khi trở mình (CMD 114)</div>
+                </div>
+                <label class="switch">
+                  <input id="quickViewNightOffToggle" type="checkbox" checked />
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-name">✨ Đèn thở / Cảnh báo sáng màn (CMD 120)</div>
+                  <div class="setting-sub">Đồng bộ hệ mét km/°C &amp; đèn báo trên FB058</div>
+                </div>
+                <label class="switch">
+                  <input id="breathingLightToggle" type="checkbox" checked />
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-name">🔋 Tối ưu pin chạy nền 24/7 (Xiaomi)</div>
+                  <div class="setting-sub" id="batteryOptStatusText">Kiểm tra quyền không giới hạn pin Android</div>
+                </div>
+                <button id="openBatteryOptBtn" class="btn btn-outline btn-xs" type="button">Mở cài đặt</button>
+              </div>
+              <div class="setting-col" style="border-top:1px solid var(--border); padding-top:10px; margin-top:6px;">
+                <div class="setting-name">💬 Gửi ghi chú nhanh lên màn FB058</div>
+                <div class="setting-sub">Đẩy nhắc nhở ngắn trực tiếp sang cổ tay (vd: Mua ức gà, Họp 14h...)</div>
+                <div class="api-key-row">
+                  <input id="quickNoteInput" type="text" placeholder="Nhập lời nhắc gửi lên đồng hồ..." autocomplete="off" />
+                  <button id="sendQuickNoteBtn" class="btn btn-primary btn-sm" type="button">Gửi</button>
+                </div>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-name">🕒 Định dạng đồng hồ FB058</div>
+                  <div class="setting-sub">Đồng bộ thẳng vào chip (CMD 23)</div>
+                </div>
+                <select id="time24hSelect" class="time-input">
+                  <option value="24" selected>24 giờ</option>
+                  <option value="12">12 giờ (AM/PM)</option>
+                </select>
+              </div>
+              <div class="setting-col" style="border-top:1px solid var(--border); padding-top:10px; margin-top:6px;">
+                <div class="setting-name">⌚ Đổi mặt đồng hồ trên chip FB058</div>
+                <div class="setting-sub">Chuyển nhanh 1 trong 5 mặt đồng hồ có sẵn (CMD 25)</div>
+                <div id="watchFaceSlotsRow" class="face-slot-row">
+                  <button class="face-slot-btn active" type="button" data-face-slot="1">Mặt 1</button>
+                  <button class="face-slot-btn" type="button" data-face-slot="2">Mặt 2</button>
+                  <button class="face-slot-btn" type="button" data-face-slot="3">Mặt 3</button>
+                  <button class="face-slot-btn" type="button" data-face-slot="4">Mặt 4</button>
+                  <button class="face-slot-btn" type="button" data-face-slot="5">Mặt 5</button>
+                </div>
+              </div>
             </div>
-            <select id="notifFilterSelect" class="time-input">
-              <option value="smart" selected>Thông minh</option>
-              <option value="all">Tất cả app</option>
-            </select>
-          </div>
-          <div class="setting-row">
-            <div>
-              <div class="setting-name">🌙 Không làm phiền ban đêm</div>
-              <div class="setting-sub">Tắt rung FB058 từ 23:00 – 06:00 (trừ cuộc gọi)</div>
-            </div>
-            <label class="switch">
-              <input id="dndToggle" type="checkbox" checked />
-              <span class="slider"></span>
-            </label>
-          </div>
-          <div class="setting-row">
-            <div>
-              <div class="setting-name">📡 Cảnh báo chống quên máy (Anti-Lost)</div>
-              <div class="setting-sub">Báo rung khi FB058 mất kết nối Bluetooth đột ngột</div>
-            </div>
-            <label class="switch">
-              <input id="antiLostToggle" type="checkbox" />
-              <span class="slider"></span>
-            </label>
-          </div>
-          <div class="setting-row">
-            <div>
-              <div class="setting-name">⚡ Tiết kiệm pin phần cứng FB058</div>
-              <div class="setting-sub">Gửi lệnh 0x94 trực tiếp vào chip đồng hồ</div>
-            </div>
-            <label class="switch">
-              <input id="powerSavingToggle" type="checkbox" />
-              <span class="slider"></span>
-            </label>
-          </div>
-          <div class="setting-row">
-            <div>
-              <div class="setting-name">⌚ Tay đeo đồng hồ</div>
-              <div class="setting-sub">Tối ưu cảm biến lắc tay sáng màn</div>
-            </div>
-            <select id="dominantHandSelect" class="time-input">
-              <option value="left" selected>Tay trái</option>
-              <option value="right">Tay phải</option>
-            </select>
-          </div>
-          <div class="setting-row">
-            <div>
-              <div class="setting-name">✋ Lắc cổ tay sáng màn (FB058)</div>
-              <div class="setting-sub">Gửi lệnh phần cứng CMD 24 bật/tắt Quick View</div>
-            </div>
-            <label class="switch">
-              <input id="quickViewToggle" type="checkbox" checked />
-              <span class="slider"></span>
-            </label>
-          </div>
-          <div class="setting-row">
-            <div>
-              <div class="setting-name">🌙 Tắt lắc tay sáng màn ban đêm (22h–07h)</div>
-              <div class="setting-sub">Tránh chói mắt khi trở mình (CMD 114)</div>
-            </div>
-            <label class="switch">
-              <input id="quickViewNightOffToggle" type="checkbox" checked />
-              <span class="slider"></span>
-            </label>
-          </div>
-          <div class="setting-row">
-            <div>
-              <div class="setting-name">✨ Đèn thở / Cảnh báo sáng màn (CMD 120)</div>
-              <div class="setting-sub">Đồng bộ hệ mét km/°C &amp; đèn báo trên FB058</div>
-            </div>
-            <label class="switch">
-              <input id="breathingLightToggle" type="checkbox" checked />
-              <span class="slider"></span>
-            </label>
-          </div>
-          <div class="setting-row">
-            <div>
-              <div class="setting-name">🔋 Tối ưu pin chạy nền 24/7 (Xiaomi)</div>
-              <div class="setting-sub" id="batteryOptStatusText">Kiểm tra quyền không giới hạn pin Android</div>
-            </div>
-            <button id="openBatteryOptBtn" class="btn btn-outline btn-xs" type="button">Mở cài đặt</button>
-          </div>
-          <div class="setting-col" style="border-top:1px solid var(--border); padding-top:10px; margin-top:6px;">
-            <div class="setting-name">💬 Gửi ghi chú nhanh lên màn FB058</div>
-            <div class="setting-sub">Đẩy nhắc nhở ngắn trực tiếp sang cổ tay (vd: Mua ức gà, Họp 14h...)</div>
-            <div class="api-key-row">
-              <input id="quickNoteInput" type="text" placeholder="Nhập lời nhắc gửi lên đồng hồ..." autocomplete="off" />
-              <button id="sendQuickNoteBtn" class="btn btn-primary btn-sm" type="button">Gửi</button>
-            </div>
-          </div>
-          <div class="setting-row">
-            <div>
-              <div class="setting-name">🕒 Định dạng đồng hồ FB058</div>
-              <div class="setting-sub">Đồng bộ thẳng vào chip (CMD 23)</div>
-            </div>
-            <select id="time24hSelect" class="time-input">
-              <option value="24" selected>24 giờ</option>
-              <option value="12">12 giờ (AM/PM)</option>
-            </select>
-          </div>
-          <div class="setting-col" style="border-top:1px solid var(--border); padding-top:10px; margin-top:6px;">
-            <div class="setting-name">⌚ Đổi mặt đồng hồ trên chip FB058</div>
-            <div class="setting-sub">Chuyển nhanh 1 trong 5 mặt đồng hồ có sẵn (CMD 25)</div>
-            <div id="watchFaceSlotsRow" class="face-slot-row">
-              <button class="face-slot-btn active" type="button" data-face-slot="1">Mặt 1</button>
-              <button class="face-slot-btn" type="button" data-face-slot="2">Mặt 2</button>
-              <button class="face-slot-btn" type="button" data-face-slot="3">Mặt 3</button>
-              <button class="face-slot-btn" type="button" data-face-slot="4">Mặt 4</button>
-              <button class="face-slot-btn" type="button" data-face-slot="5">Mặt 5</button>
-            </div>
-          </div>
+          </details>
         </div>
 
         <!-- Smart Settings -->
@@ -1169,35 +1213,40 @@
             </select>
           </div>
 
-          <div class="setting-col">
-            <div class="setting-name">Gemini API Key (Tùy chọn)</div>
-            <div class="setting-sub">Để trống vẫn dùng tốt bộ AI tích hợp sẵn. Nếu có key, trò chuyện AI tự do hơn.</div>
-            <div class="api-key-row">
-              <input id="geminiKeyInput" type="password" placeholder="AIza..." autocomplete="off" />
-              <button id="saveGeminiKeyBtn" class="btn btn-outline btn-sm" type="button">Lưu</button>
-            </div>
-          </div>
+          <details class="clean-details">
+            <summary>🔧 Nâng cao (Gemini Key, SOS &amp; Sao lưu / CSV)</summary>
+            <div class="clean-details-body">
+              <div class="setting-col" style="padding-top:0; border-top:none; margin-top:0;">
+                <div class="setting-name">Gemini API Key (Tùy chọn)</div>
+                <div class="setting-sub">Để trống vẫn dùng tốt bộ AI tích hợp sẵn. Nếu có key, trò chuyện AI tự do hơn.</div>
+                <div class="api-key-row">
+                  <input id="geminiKeyInput" type="password" placeholder="AIza..." autocomplete="off" />
+                  <button id="saveGeminiKeyBtn" class="btn btn-outline btn-sm" type="button">Lưu</button>
+                </div>
+              </div>
 
-          <div class="setting-col" style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px;">
-            <div class="setting-name">🆘 Liên hệ khẩn cấp SOS</div>
-            <div class="setting-sub">Bấm SOS để báo rung lên FB058 &amp; mở nhanh trình gọi điện (mặc định 115).</div>
-            <div class="api-key-row">
-              <input id="sosPhoneInput" type="tel" placeholder="115" value="115" autocomplete="off" />
-              <button id="saveSosBtn" class="btn btn-outline btn-sm" type="button">Lưu số</button>
-            </div>
-            <button id="sosTriggerBtn" class="btn btn-danger btn-sm" type="button" style="width:100%; margin-top:8px;">🆘 Gọi SOS khẩn cấp</button>
-          </div>
+              <div class="setting-col" style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px;">
+                <div class="setting-name">🆘 Liên hệ khẩn cấp SOS</div>
+                <div class="setting-sub">Bấm SOS để báo rung lên FB058 &amp; mở nhanh trình gọi điện (mặc định 115).</div>
+                <div class="api-key-row">
+                  <input id="sosPhoneInput" type="tel" placeholder="115" value="115" autocomplete="off" />
+                  <button id="saveSosBtn" class="btn btn-outline btn-sm" type="button">Lưu số</button>
+                </div>
+                <button id="sosTriggerBtn" class="btn btn-danger btn-sm" type="button" style="width:100%; margin-top:8px;">🆘 Gọi SOS khẩn cấp</button>
+              </div>
 
-          <div class="setting-col" style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px;">
-            <div class="setting-name">💾 Sao lưu &amp; Khôi phục dữ liệu</div>
-            <div class="setting-sub">Xuất toàn bộ giáo án AI, lịch sử tập, nhịp tim, SpO₂ &amp; cân nặng ra file JSON.</div>
-            <div class="wf-actions-row" style="margin-top:8px;">
-              <button id="exportBackupBtn" class="btn btn-outline btn-xs" type="button">💾 Xuất sao lưu</button>
-              <button id="exportCsvBtn" class="btn btn-outline btn-xs" type="button">📊 Xuất CSV</button>
-              <button id="importBackupBtn" class="btn btn-ghost btn-xs" type="button">📥 Khôi phục file</button>
-              <input id="importBackupInput" type="file" accept=".json,application/json" class="hidden" />
+              <div class="setting-col" style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px;">
+                <div class="setting-name">💾 Sao lưu &amp; Khôi phục dữ liệu</div>
+                <div class="setting-sub">Xuất toàn bộ giáo án AI, lịch sử tập, nhịp tim, SpO₂ &amp; cân nặng ra file JSON.</div>
+                <div class="wf-actions-row" style="margin-top:8px;">
+                  <button id="exportBackupBtn" class="btn btn-outline btn-xs" type="button">💾 Xuất sao lưu</button>
+                  <button id="exportCsvBtn" class="btn btn-outline btn-xs" type="button">📊 Xuất CSV</button>
+                  <button id="importBackupBtn" class="btn btn-ghost btn-xs" type="button">📥 Khôi phục file</button>
+                  <input id="importBackupInput" type="file" accept=".json,application/json" class="hidden" />
+                </div>
+              </div>
             </div>
-          </div>
+          </details>
         </div>
 
         <!-- OTA Auto-Update Card -->
@@ -1207,7 +1256,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <button class="version-badge version-btn" id="appVersionLabel" type="button" title="Xem tính năng bản v4.0.0 Ultra">v4.0.0 Ultra ℹ</button>
+            <button class="version-badge version-btn" id="appVersionLabel" type="button" title="Xem tính năng bản v4.1.0 Clean">v4.1.0 Clean ℹ</button>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>
@@ -1497,7 +1546,7 @@
   <div id="whatsNewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card modal-compact">
       <div class="modal-head">
-        <h3>✨ GOOJODOQ AI Fit v4.0.0 Ultra</h3>
+        <h3>✨ GOOJODOQ AI Fit v4.1.0 Clean</h3>
         <button class="modal-close" type="button" data-close-modal="whatsNewModal">×</button>
       </div>
       <div class="whatsnew-list">

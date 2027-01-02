@@ -1439,6 +1439,31 @@
     });
   }
 
+  function applyPlanSubTab(cat) {
+    const clean = (cat === 'nutrition' || cat === 'progress') ? cat : 'today';
+    const bar = $('planSubTabs');
+    if (bar) {
+      bar.querySelectorAll('[data-pfilter]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.pfilter === clean);
+      });
+    }
+    if ($('planTodayPane')) $('planTodayPane').classList.toggle('hidden', clean !== 'today');
+    if ($('planNutritionPane')) $('planNutritionPane').classList.toggle('hidden', clean !== 'nutrition');
+    if ($('planProgressPane')) $('planProgressPane').classList.toggle('hidden', clean !== 'progress');
+  }
+
+  function applyWorkoutMode(mode) {
+    const clean = mode === 'hiit' ? 'hiit' : 'plan';
+    const bar = $('workoutModeSwitch');
+    if (bar) {
+      bar.querySelectorAll('[data-wmode]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.wmode === clean);
+      });
+    }
+    if ($('workoutMainPane')) $('workoutMainPane').classList.toggle('hidden', clean !== 'plan');
+    if ($('workoutHiitPane')) $('workoutHiitPane').classList.toggle('hidden', clean !== 'hiit');
+  }
+
   let tempoEnabled = false;
   let tempoTimerId = null;
   let tempoBeat = 0;
@@ -3933,7 +3958,7 @@
       try {
         const bundle = {
           app: 'GOOJODOQ AI Fit',
-          version: '4.0.0',
+          version: '4.1.0',
           exportedAt: new Date().toISOString(),
           workoutState: Store.getState(),
           hrHistory: loadMetricHistory(HR_HIST_KEY),
@@ -4191,6 +4216,22 @@
     if ($('watchFilterBar')) {
       $('watchFilterBar').querySelectorAll('[data-wfilter]').forEach((btn) => {
         btn.addEventListener('click', () => applyWatchFilter(btn.dataset.wfilter));
+      });
+    }
+    if ($('planSubTabs')) {
+      $('planSubTabs').querySelectorAll('[data-pfilter]').forEach((btn) => {
+        btn.addEventListener('click', () => applyPlanSubTab(btn.dataset.pfilter));
+      });
+    }
+    if ($('workoutModeSwitch')) {
+      $('workoutModeSwitch').querySelectorAll('[data-wmode]').forEach((btn) => {
+        btn.addEventListener('click', () => applyWorkoutMode(btn.dataset.wmode));
+      });
+    }
+    if ($('toggleMoreDayActionsBtn') && $('moreDayActionsRow')) {
+      $('toggleMoreDayActionsBtn').addEventListener('click', () => {
+        const isNowHidden = $('moreDayActionsRow').classList.toggle('hidden');
+        $('toggleMoreDayActionsBtn').textContent = isNowHidden ? '⋯ Thêm' : '✕ Thu gọn';
       });
     }
     if ($('sceneMorningBtn')) {
@@ -4887,6 +4928,9 @@
     renderWorkoutTab();
     renderChat();
     renderWatchTab();
+    applyPlanSubTab('today');
+    applyWorkoutMode('plan');
+    applyWatchFilter('health');
     startReminderLoop();
     setInterval(() => {
       if (loadFastingState().active) renderFastingCard();

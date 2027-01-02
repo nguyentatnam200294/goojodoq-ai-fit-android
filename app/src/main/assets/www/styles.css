@@ -3113,3 +3113,91 @@ button, input, select {
   line-height: 1.45;
   color: var(--text);
 }
+
+/* v4.1.0 — Clean & Minimalist Sub-Tabs, Drawers & Collapsible Accordions */
+.subtab-bar {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid var(--border);
+}
+
+.subtab-pill {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 8px 6px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.subtab-pill.active {
+  background: var(--teal);
+  color: #041012;
+  font-weight: 800;
+}
+
+.more-actions-drawer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.clean-details {
+  margin-top: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.45);
+  overflow: hidden;
+}
+
+.clean-details > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--teal-bright);
+  cursor: pointer;
+  user-select: none;
+}
+
+.clean-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.clean-details > summary::after {
+  content: '▸';
+  font-size: 0.85rem;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.clean-details[open] > summary::after {
+  transform: rotate(90deg);
+}
+
+.clean-details[open] > summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.clean-details-body {
+  padding: 10px;
+}
