@@ -13,6 +13,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.text.TextUtils
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -52,6 +53,15 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         WatchStateBus.emitState()
     }
 
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        WatchStateBus.addLog(
+            if (granted) "ok" else "warn",
+            if (granted) "Đã cấp quyền Camera cho chụp ảnh từ xa!" else "Bạn chưa cấp quyền Camera."
+        )
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,7 +74,21 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
             settings.allowFileAccess = true
             settings.allowContentAccess = true
             settings.cacheMode = WebSettings.LOAD_DEFAULT
-            webChromeClient = WebChromeClient()
+            webChromeClient = object : WebChromeClient() {
+                override fun onPermissionRequest(request: PermissionRequest?) {
+                    if (request == null) return
+                    val originStr = request.origin?.toString()?.lowercase() ?: ""
+                    val allowedOrigin = originStr.startsWith("file://") || originStr.contains(LIVE_UI_HOST)
+                    val wantsCamera = request.resources?.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) == true
+                    runOnUiThread {
+                        if (allowedOrigin && wantsCamera) {
+                            request.grant(request.resources)
+                        } else {
+                            request.deny()
+                        }
+                    }
+                }
+            }
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val uri = request?.url ?: return false
@@ -170,6 +194,22 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         runOnUiThread {
             if (::webView.isInitialized) {
                 webView.evaluateJavascript("if(window.onNativeWatchLog){window.onNativeWatchLog($quoted);}", null)
+            }
+        }
+    }
+
+    override fun onCameraShutter() {
+        runOnUiThread {
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript("if(window.onNativeWatchShutter){window.onNativeWatchShutter();}", null)
+            }
+        }
+    }
+
+    override fun onCameraClosed() {
+        runOnUiThread {
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript("if(window.onNativeWatchCameraClosed){window.onNativeWatchCameraClosed();}", null)
             }
         }
     }
@@ -492,6 +532,66 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         @JavascriptInterface
         fun stopWalkSession() {
             WatchBleService.dispatch(this@MainActivity, WatchBleService.ACTION_STOP_WALK)
+        }
+
+        @JavascriptInterface
+        fun setDndSettings(enabled: Boolean, startHour: Int, endHour: Int) {
+            val s = startHour.coerceIn(0, 23)
+            val e = endHour.coerceIn(0, 23)
+            getSharedPreferences(WatchBleService.PREFS_NAME, MODE_PRIVATE).edit()
+                .putBoolean(WatchBleService.KEY_DND_ENABLED, enabled)
+                .putInt(WatchBleService.KEY_DND_START_HOUR, s)
+                .putInt(WatchBleService.KEY_DND_END_HOUR, e)
+                .apply()
+            WatchStateBus.dndEnabled = enabled
+            WatchStateBus.dndStartHour = s
+            WatchStateBus.dndEndHour = e
+            WatchStateBus.emitState()
+        }
+
+        @JavascriptInterface
+        fun setNotifFilterMode(mode: String) {
+            val clean = if (mode == "all") "all" else "smart"
+            getSharedPreferences(WatchBleService.PREFS_NAME, MODE_PRIVATE).edit()
+                .putString(WatchBleService.KEY_NOTIF_FILTER_MODE, clean)
+                .apply()
+            WatchStateBus.notifFilterMode = clean
+            WatchStateBus.emitState()
+        }
+
+        @JavascriptInterface
+        fun setSedentaryEnabled(enabled: Boolean) {
+            getSharedPreferences(WatchBleService.PREFS_NAME, MODE_PRIVATE).edit()
+                .putBoolean(WatchBleService.KEY_SEDENTARY_ENABLED, enabled)
+                .apply()
+            WatchStateBus.sedentaryEnabled = enabled
+            WatchStateBus.emitState()
+        }
+
+        @JavascriptInterface
+        fun setDailySummaryEnabled(enabled: Boolean) {
+            getSharedPreferences(WatchBleService.PREFS_NAME, MODE_PRIVATE).edit()
+                .putBoolean(WatchBleService.KEY_DAILY_SUMMARY_ENABLED, enabled)
+                .apply()
+            WatchStateBus.dailySummaryEnabled = enabled
+            WatchStateBus.emitState()
+        }
+
+        @JavascriptInterface
+        fun setWatchCameraMode(open: Boolean) {
+            WatchBleService.dispatch(
+                this@MainActivity,
+                if (open) WatchBleService.ACTION_OPEN_CAMERA else WatchBleService.ACTION_CLOSE_CAMERA
+            )
+        }
+
+        @JavascriptInterface
+        fun requestCameraPermission() {
+            runOnUiThread {
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                }
+            }
         }
 
         @JavascriptInterface

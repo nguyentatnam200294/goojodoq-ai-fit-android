@@ -1,6 +1,6 @@
 {
-  "appVersion": "2.3.1",
-  "buildTime": "2027-01-02T06:56:00+07:00",
-  "title": "Tự phát hiện Đi bộ / Chạy bộ (Auto-Detect)",
-  "notes": "Tự nhận diện đi bộ/chạy bộ liên tục từ cảm biến FB058, tự bật đo nhịp tim, lưu lịch sử và tổng kết thẳng lên đồng hồ."
+  "appVersion": "2.4.0",
+  "buildTime": "2027-01-02T07:14:00+07:00",
+  "title": "GOOJODOQ AI Fit Pro v2.4.0 (5 nâng cấp lớn)",
+  "notes": "Lọc thông báo + DND đêm, Cân nặng/BMI/Calo/Protein, Nhắc ngồi lâu + Pomodoro, Tổng kết 21h30 + Streak, Chụp ảnh từ xa bằng FB058."
 }

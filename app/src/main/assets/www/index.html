@@ -159,6 +159,8 @@
             </div>
           </div>
 
+          <div id="weekStreakBar" class="week-streak-bar" aria-label="Chuỗi ngày tập tuần này"></div>
+
           <div class="hero-cta-row">
             <button id="aiUpgradeBtn" class="btn btn-ai" type="button">
               <span>✨ AI Nâng Cấp & Đẩy Lên Đồng Hồ</span>
@@ -192,6 +194,51 @@
 
         <!-- Exercise list -->
         <div id="exerciseList" class="exercise-list"></div>
+
+        <!-- Body Metrics, BMI & Fat-Loss Macro Tracker -->
+        <div class="card">
+          <div class="section-head" style="margin:0 0 8px;">
+            <h3 class="card-title" style="margin:0;">⚖️ Chỉ số Cơ thể &amp; Calo giảm mỡ</h3>
+            <span class="inline-tag" id="bmiBadge">BMI --</span>
+          </div>
+          <div class="body-inputs-grid">
+            <label class="mini-select-wrap">
+              <span>Cân nặng (kg)</span>
+              <input id="bodyWeightInput" type="number" step="0.1" min="30" max="200" placeholder="70" />
+            </label>
+            <label class="mini-select-wrap">
+              <span>Chiều cao (cm)</span>
+              <input id="bodyHeightInput" type="number" min="120" max="220" placeholder="170" />
+            </label>
+            <label class="mini-select-wrap">
+              <span>Vòng eo (cm)</span>
+              <input id="bodyWaistInput" type="number" step="0.5" min="45" max="160" placeholder="82" />
+            </label>
+          </div>
+          <button id="saveBodyMetricsBtn" class="btn btn-primary btn-xs" style="width:100%; margin-top:8px;" type="button">💾 Lưu chỉ số &amp; Tính Calo / Protein</button>
+          <div class="macro-grid">
+            <div class="macro-pill">
+              <strong id="macroKcalVal">--</strong>
+              <span>Kcal/ngày</span>
+            </div>
+            <div class="macro-pill">
+              <strong id="macroProteinVal">--</strong>
+              <span>Protein (đạm)</span>
+            </div>
+            <div class="macro-pill">
+              <strong id="macroWaterVal">--</strong>
+              <span>Nước uống</span>
+            </div>
+          </div>
+          <div class="chart-box" style="margin-top:8px;">
+            <div class="chart-head">
+              <span>Biểu đồ Cân nặng</span>
+              <strong id="weightDeltaText">Chưa có lịch sử</strong>
+            </div>
+            <svg id="weightHistoryChart" viewBox="0 0 200 44" class="sparkline" preserveAspectRatio="none"></svg>
+          </div>
+          <button id="askAiBodyBtn" class="btn btn-ai btn-xs" style="width:100%; margin-top:8px;" type="button">✨ Hỏi HLV AI tối ưu theo cân nặng</button>
+        </div>
 
         <!-- Upgrade history -->
         <div class="card history-card">
@@ -603,6 +650,43 @@
               <option value="90">Mỗi 90 phút</option>
             </select>
           </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-name">🪑 Nhắc chống ngồi lâu (60 phút)</div>
+              <div class="setting-sub">Rung FB058 nếu ngồi yên 1 giờ (8h–21h)</div>
+            </div>
+            <label class="switch">
+              <input id="sedentaryToggle" type="checkbox" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-name">🏆 Tổng kết cuối ngày (21:30)</div>
+              <div class="setting-sub">Tự đẩy bước chân &amp; calo hôm nay lên FB058</div>
+            </div>
+            <label class="switch">
+              <input id="dailySummaryToggle" type="checkbox" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Pomodoro Focus Timer Card -->
+        <div class="card">
+          <div class="section-head" style="margin:0 0 6px;">
+            <h3 class="card-title" style="margin:0;">🍅 Tập trung Pomodoro (FB058)</h3>
+            <span class="inline-tag" id="pomoPhaseBadge">Sẵn sàng</span>
+          </div>
+          <div class="pomo-display" id="pomoTimerDisplay">25:00</div>
+          <div class="sensor-controls-row" style="margin-top:8px;">
+            <select id="pomoModeSelect" class="time-input">
+              <option value="25/5" selected>25p làm / 5p nghỉ</option>
+              <option value="50/10">50p làm / 10p nghỉ</option>
+            </select>
+            <button id="pomoStartBtn" class="btn btn-primary btn-xs" type="button">▶ Bắt đầu</button>
+            <button id="pomoResetBtn" class="btn btn-ghost btn-xs" type="button">↺ Đặt lại</button>
+          </div>
         </div>
 
         <!-- Sync mode switcher -->
@@ -628,6 +712,7 @@
             <button id="findWatchBtn" class="btn btn-ghost btn-sm" type="button">📳 Tìm đồng hồ</button>
             <button id="syncTimeBtn" class="btn btn-ghost btn-sm" type="button">🕒 Đồng bộ giờ</button>
             <button id="watchTabFaceBtn" class="btn btn-ghost btn-sm" type="button">🖼 Ảnh lịch tuần</button>
+            <button id="openRemoteCameraBtn" class="btn btn-ai btn-sm" type="button" style="grid-column: 1 / -1;">📸 Chụp ảnh từ xa bằng FB058 (Lắc cổ tay / Chạm màn)</button>
           </div>
           <button id="disconnectBleBtn" class="btn btn-danger btn-sm hidden" style="width:100%; margin-top:8px;" type="button">Ngắt kết nối BLE</button>
           <div id="scannedDevicesList" class="scanned-list hidden"></div>
@@ -638,6 +723,26 @@
             </div>
             <label class="switch">
               <input id="forwardNotifToggle" type="checkbox" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-name">🛡 Lọc thông báo thông minh</div>
+              <div class="setting-sub">Chặn app rác, chỉ giữ Zalo / SMS / Ngân hàng</div>
+            </div>
+            <select id="notifFilterSelect" class="time-input">
+              <option value="smart" selected>Thông minh</option>
+              <option value="all">Tất cả app</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-name">🌙 Không làm phiền ban đêm</div>
+              <div class="setting-sub">Tắt rung FB058 từ 23:00 – 06:00 (trừ cuộc gọi)</div>
+            </div>
+            <label class="switch">
+              <input id="dndToggle" type="checkbox" checked />
               <span class="slider"></span>
             </label>
           </div>
@@ -688,7 +793,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <span class="version-badge" id="appVersionLabel">v2.3.1 Native</span>
+            <span class="version-badge" id="appVersionLabel">v2.4.0 Native</span>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>
@@ -873,6 +978,28 @@
       <p class="muted-note" style="margin-top:8px; text-align:center;">
         Vào <strong>Da Fit → Mặt đồng hồ → Điều chỉnh</strong> → chọn ảnh vừa tải để đặt thẳng lên màn hình chính <strong>GOOJODOQ FB058</strong>!
       </p>
+    </div>
+  </div>
+
+  <!-- Modal: Remote Camera Shutter via FB058 -->
+  <div id="remoteCameraModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-compact">
+      <div class="modal-head">
+        <h3>📸 Chụp ảnh từ xa (FB058)</h3>
+        <button class="modal-close" type="button" data-close-modal="remoteCameraModal">×</button>
+      </div>
+      <div class="cam-video-wrap">
+        <video id="remoteCamVideo" autoplay playsinline muted></video>
+        <canvas id="remoteCamCanvas" class="hidden"></canvas>
+        <div id="camFlashOverlay" class="cam-flash hidden"></div>
+      </div>
+      <div class="setting-sub" id="camRemoteStatus" style="text-align:center; margin:8px 0;">Đang chờ lắc cổ tay hoặc bấm nút Chụp trên FB058...</div>
+      <div class="wf-actions-row">
+        <button id="flipCamBtn" class="btn btn-outline btn-xs" type="button">🔄 Đổi cam</button>
+        <button id="snapCamBtn" class="btn btn-primary btn-xs" type="button">📸 Chụp ngay</button>
+        <button id="downloadCamPhotoBtn" class="btn btn-ai btn-xs hidden" type="button">⬇ Lưu ảnh</button>
+      </div>
+      <img id="camPreviewImg" class="cam-preview-img hidden" alt="Ảnh vừa chụp" />
     </div>
   </div>
 

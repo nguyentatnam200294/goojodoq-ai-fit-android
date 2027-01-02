@@ -67,6 +67,12 @@
     walkCadenceSpm: 0,
     walkAvgHr: 0,
     walkHistory: [],
+    dndEnabled: true,
+    dndStartHour: 23,
+    dndEndHour: 6,
+    notifFilterMode: 'smart',
+    sedentaryEnabled: true,
+    dailySummaryEnabled: true,
     scannedDevices: [],
     listeners: new Set(),
     logListeners: new Set()
@@ -164,6 +170,12 @@
           if (Array.isArray(parsedWalk)) state.walkHistory = parsedWalk;
         } catch (e) { /* ignore */ }
       }
+      state.dndEnabled = typeof s.dndEnabled === 'boolean' ? s.dndEnabled : true;
+      state.dndStartHour = typeof s.dndStartHour === 'number' ? s.dndStartHour : 23;
+      state.dndEndHour = typeof s.dndEndHour === 'number' ? s.dndEndHour : 6;
+      state.notifFilterMode = s.notifFilterMode === 'all' ? 'all' : 'smart';
+      state.sedentaryEnabled = typeof s.sedentaryEnabled === 'boolean' ? s.sedentaryEnabled : true;
+      state.dailySummaryEnabled = typeof s.dailySummaryEnabled === 'boolean' ? s.dailySummaryEnabled : true;
       state.scannedDevices = Array.isArray(s.scannedDevices) ? s.scannedDevices : [];
       emit();
     } catch (e) {
@@ -245,6 +257,12 @@
       walkCadenceSpm: state.walkCadenceSpm,
       walkAvgHr: state.walkAvgHr,
       walkHistory: state.walkHistory,
+      dndEnabled: state.dndEnabled,
+      dndStartHour: state.dndStartHour,
+      dndEndHour: state.dndEndHour,
+      notifFilterMode: state.notifFilterMode,
+      sedentaryEnabled: state.sedentaryEnabled,
+      dailySummaryEnabled: state.dailySummaryEnabled,
       scannedDevices: state.scannedDevices,
       isSecure: true,
       supportsBle: hasNative(),
@@ -470,6 +488,47 @@
     return { ok: true, message: 'Đã kết thúc & đẩy tổng kết lên FB058!' };
   }
 
+  function setDndSettings(enabled, startHour, endHour) {
+    if (hasNative()) global.AndroidWatch.setDndSettings(Boolean(enabled), Number(startHour) || 23, Number(endHour) || 6);
+  }
+
+  function setNotifFilterMode(mode) {
+    if (hasNative()) global.AndroidWatch.setNotifFilterMode(mode === 'all' ? 'all' : 'smart');
+  }
+
+  function setSedentaryEnabled(enabled) {
+    if (hasNative()) global.AndroidWatch.setSedentaryEnabled(Boolean(enabled));
+  }
+
+  function setDailySummaryEnabled(enabled) {
+    if (hasNative()) global.AndroidWatch.setDailySummaryEnabled(Boolean(enabled));
+  }
+
+  function setWatchCameraMode(open) {
+    if (hasNative()) global.AndroidWatch.setWatchCameraMode(Boolean(open));
+  }
+
+  function requestCameraPermission() {
+    if (hasNative()) global.AndroidWatch.requestCameraPermission();
+  }
+
+  const cameraShutterListeners = new Set();
+  const cameraClosedListeners = new Set();
+  global.onNativeWatchShutter = function () {
+    cameraShutterListeners.forEach((fn) => { try { fn(); } catch (e) { /* ignore */ } });
+  };
+  global.onNativeWatchCameraClosed = function () {
+    cameraClosedListeners.forEach((fn) => { try { fn(); } catch (e) { /* ignore */ } });
+  };
+  function onCameraShutter(fn) {
+    cameraShutterListeners.add(fn);
+    return () => cameraShutterListeners.delete(fn);
+  }
+  function onCameraClosed(fn) {
+    cameraClosedListeners.add(fn);
+    return () => cameraClosedListeners.delete(fn);
+  }
+
   function openGoogleMapsNav(destination) {
     if (!hasNative()) return { ok: false, message: 'Cần app Android APK.' };
     global.AndroidWatch.openGoogleMapsNav(String(destination || ''));
@@ -640,6 +699,14 @@
     setAutoWalkEnabled: setAutoWalkEnabled,
     startWalkSession: startWalkSession,
     stopWalkSession: stopWalkSession,
+    setDndSettings: setDndSettings,
+    setNotifFilterMode: setNotifFilterMode,
+    setSedentaryEnabled: setSedentaryEnabled,
+    setDailySummaryEnabled: setDailySummaryEnabled,
+    setWatchCameraMode: setWatchCameraMode,
+    requestCameraPermission: requestCameraPermission,
+    onCameraShutter: onCameraShutter,
+    onCameraClosed: onCameraClosed,
     openGoogleMapsNav: openGoogleMapsNav,
     sendTestMapsDirection: sendTestMapsDirection,
     sendTestMapsTurn: sendTestMapsTurn,

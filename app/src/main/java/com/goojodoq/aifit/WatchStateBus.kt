@@ -19,6 +19,8 @@ object WatchStateBus {
     interface Listener {
         fun onStateChanged(json: String)
         fun onLog(level: String, message: String, time: String)
+        fun onCameraShutter() {}
+        fun onCameraClosed() {}
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -91,6 +93,14 @@ object WatchStateBus {
     var walkCadenceSpm: Int = 0
     var walkAvgHr: Int = 0
     var walkHistoryJson: String = "[]"
+
+    // Smart Filter, DND, Sedentary Alert & Daily Summary (v2.4.0)
+    var dndEnabled: Boolean = true
+    var dndStartHour: Int = 23
+    var dndEndHour: Int = 6
+    var notifFilterMode: String = "smart"
+    var sedentaryEnabled: Boolean = true
+    var dailySummaryEnabled: Boolean = true
 
     private val scannedMap = LinkedHashMap<String, ScannedDevice>()
     private val logs = ArrayDeque<LogItem>()
@@ -185,6 +195,12 @@ object WatchStateBus {
             root.put("walkCadenceSpm", walkCadenceSpm)
             root.put("walkAvgHr", walkAvgHr)
             root.put("walkHistoryJson", walkHistoryJson)
+            root.put("dndEnabled", dndEnabled)
+            root.put("dndStartHour", dndStartHour)
+            root.put("dndEndHour", dndEndHour)
+            root.put("notifFilterMode", notifFilterMode)
+            root.put("sedentaryEnabled", sedentaryEnabled)
+            root.put("dailySummaryEnabled", dailySummaryEnabled)
 
             val devArr = JSONArray()
             scannedMap.values.sortedByDescending { it.rssi }.take(20).forEach { d ->
@@ -214,5 +230,15 @@ object WatchStateBus {
         val l = listener ?: return
         val json = toJsonString()
         mainHandler.post { l.onStateChanged(json) }
+    }
+
+    fun emitCameraShutter() {
+        val l = listener ?: return
+        mainHandler.post { l.onCameraShutter() }
+    }
+
+    fun emitCameraClosed() {
+        val l = listener ?: return
+        mainHandler.post { l.onCameraClosed() }
     }
 }

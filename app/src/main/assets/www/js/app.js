@@ -80,6 +80,9 @@
   function closeModal(id) {
     const el = $(id);
     if (el) el.classList.add('hidden');
+    if (id === 'remoteCameraModal' && typeof stopRemoteCameraStream === 'function') {
+      stopRemoteCameraStream(true);
+    }
   }
 
   // ==================== AUDIO & VOICE COACH ====================
@@ -221,6 +224,16 @@
 
     // Day strip
     const strip = $('dayStrip');
+    const streakBar = $('weekStreakBar');
+    if (streakBar) {
+      streakBar.innerHTML = st.weekPlan.map((d) => {
+        const cls = ['streak-pill'];
+        if (doneDays.has(d.dayIndex)) cls.push('done');
+        if (d.dayIndex === todayIdx) cls.push('today');
+        return '<div class="' + cls.join(' ') + '">' + escapeHtml(d.shortLabel) + (doneDays.has(d.dayIndex) ? ' ✓' : '') + '</div>';
+      }).join('');
+    }
+    if (typeof renderBodyMetrics === 'function') renderBodyMetrics();
     strip.innerHTML = st.weekPlan.map((d) => {
       const classes = ['day-pill'];
       if (d.dayIndex === st.selectedDayIndex) classes.push('active');
@@ -1155,6 +1168,187 @@
     }
   }
 
+  // ==================== BODY METRICS & MACROS (v2.4.0) ====================
+  const BODY_METRICS_KEY = 'goojodoq_body_metrics_v1';
+  const WEIGHT_HIST_KEY = 'goojodoq_weight_history_v1';
+
+  function loadBodyMetrics() {
+    try {
+      return JSON.parse(localStorage.getItem(BODY_METRICS_KEY) || '{}') || {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function renderBodyMetrics() {
+    const m = loadBodyMetrics();
+    if ($('bodyWeightInput') && !$('bodyWeightInput').matches(':focus') && m.weight) $('bodyWeightInput').value = m.weight;
+    if ($('bodyHeightInput') && !$('bodyHeightInput').matches(':focus') && m.height) $('bodyHeightInput').value = m.height;
+    if ($('bodyWaistInput') && !$('bodyWaistInput').matches(':focus') && m.waist) $('bodyWaistInput').value = m.waist;
+
+    if (m.weight && m.height) {
+      const hm = m.height / 100;
+      const bmi = m.weight / (hm * hm);
+      const bmiLabel = bmi < 18.5 ? 'Gầy' : bmi < 23 ? 'Chuẩn' : bmi < 25 ? 'Hơi dư' : 'Cần giảm';
+      if ($('bmiBadge')) $('bmiBadge').textContent = 'BMI ' + bmi.toFixed(1) + ' (' + bmiLabel + ')';
+      const bmr = 10 * m.weight + 6.25 * m.height - 5 * 25 + 5;
+      const tdee = bmr * 1.375;
+      const cutKcal = Math.max(1300, Math.round(tdee - 400));
+      const proteinG = Math.round(m.weight * 1.8);
+      const waterL = (m.weight * 0.035).toFixed(1);
+      if ($('macroKcalVal')) $('macroKcalVal').textContent = cutKcal.toLocaleString('vi-VN');
+      if ($('macroProteinVal')) $('macroProteinVal').textContent = proteinG + 'g';
+      if ($('macroWaterVal')) $('macroWaterVal').textContent = waterL + 'L';
+    }
+
+    const wh = loadMetricHistory(WEIGHT_HIST_KEY);
+    renderSparklineSvg($('weightHistoryChart'), wh, '#a3e635', 45, 95);
+    if ($('weightDeltaText')) {
+      if (wh.length >= 2) {
+        const diff = Number(wh[wh.length - 1].v) - Number(wh[0].v);
+        $('weightDeltaText').textContent = (diff > 0 ? '+' : '') + diff.toFixed(1) + ' kg (' + wh.length + ' lần cân)';
+      } else if (wh.length === 1) {
+        $('weightDeltaText').textContent = wh[0].v + ' kg (lần đầu)';
+      } else {
+        $('weightDeltaText').textContent = 'Chưa có lịch sử';
+      }
+    }
+  }
+
+  // ==================== POMODORO FOCUS TIMER (v2.4.0) ====================
+  const pomoState = { running: false, phase: 'work', remainSec: 25 * 60, timerId: null };
+
+  function getPomoDurations() {
+    const mode = ($('pomoModeSelect') && $('pomoModeSelect').value) || '25/5';
+    return mode === '50/10' ? { work: 50 * 60, rest: 10 * 60 } : { work: 25 * 60, rest: 5 * 60 };
+  }
+
+  function renderPomodoro() {
+    if ($('pomoTimerDisplay')) $('pomoTimerDisplay').textContent = formatClock(pomoState.remainSec);
+    if ($('pomoPhaseBadge')) {
+      $('pomoPhaseBadge').textContent = !pomoState.running
+        ? 'Sẵn sàng'
+        : (pomoState.phase === 'work' ? '🔥 Đang tập trung' : '☕ Đang nghỉ');
+    }
+    if ($('pomoStartBtn')) {
+      $('pomoStartBtn').textContent = pomoState.running ? '⏸ Tạm dừng' : '▶ Bắt đầu';
+    }
+  }
+
+  function startPomodoro() {
+    if (pomoState.running) return;
+    pomoState.running = true;
+    Watch.pushToWatch({
+      title: pomoState.phase === 'work' ? '🍅 Bắt đầu tập trung' : '☕ Giờ nghỉ giải lao',
+      body: Math.round(pomoState.remainSec / 60) + ' phút — Cố gắng nhé!',
+      header: 'POMODORO',
+      kind: 'workout'
+    });
+    pomoState.timerId = setInterval(() => {
+      pomoState.remainSec -= 1;
+      if (pomoState.remainSec <= 0) {
+        const d = getPomoDurations();
+        playBeep(900, 220);
+        if (pomoState.phase === 'work') {
+          pomoState.phase = 'rest';
+          pomoState.remainSec = d.rest;
+          Watch.pushToWatch({ title: '☕ Nghỉ Pomodoro!', body: 'Uống nước & thả lỏng ' + Math.round(d.rest / 60) + ' phút!', header: 'NGHỈ NGƠI', kind: 'rest' });
+          showToast('☕ Hết phiên tập trung — nghỉ ' + Math.round(d.rest / 60) + ' phút!');
+        } else {
+          pomoState.phase = 'work';
+          pomoState.remainSec = d.work;
+          Watch.pushToWatch({ title: '🍅 Quay lại làm việc!', body: 'Bắt đầu phiên ' + Math.round(d.work / 60) + ' phút mới.', header: 'POMODORO', kind: 'workout' });
+          showToast('🍅 Hết giờ nghỉ — bắt đầu phiên mới!');
+        }
+      }
+      renderPomodoro();
+    }, 1000);
+    renderPomodoro();
+  }
+
+  function pausePomodoro() {
+    pomoState.running = false;
+    clearInterval(pomoState.timerId);
+    pomoState.timerId = null;
+    renderPomodoro();
+  }
+
+  function resetPomodoro() {
+    pausePomodoro();
+    pomoState.phase = 'work';
+    pomoState.remainSec = getPomoDurations().work;
+    renderPomodoro();
+  }
+
+  // ==================== REMOTE CAMERA VIA FB058 (v2.4.0) ====================
+  let remoteCamStream = null;
+  let camFacingMode = 'environment';
+  let lastCamDataUrl = '';
+
+  function openRemoteCamera() {
+    if (Watch.requestCameraPermission) Watch.requestCameraPermission();
+    openModal('remoteCameraModal');
+    if (Watch.setWatchCameraMode) Watch.setWatchCameraMode(true);
+    setTimeout(startRemoteCameraStream, 300);
+  }
+
+  async function startRemoteCameraStream() {
+    stopRemoteCameraStream(false);
+    const statusEl = $('camRemoteStatus');
+    const video = $('remoteCamVideo');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (statusEl) statusEl.textContent = 'Trình duyệt/WebView chưa hỗ trợ mở camera trực tiếp.';
+      return;
+    }
+    try {
+      remoteCamStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: camFacingMode },
+        audio: false
+      });
+      if (video) video.srcObject = remoteCamStream;
+      if (statusEl) statusEl.textContent = 'Sẵn sàng! Lắc cổ tay hoặc chạm nút Chụp trên FB058 📸';
+    } catch (e) {
+      if (statusEl) statusEl.textContent = 'Hãy cấp quyền Camera cho app rồi bấm Đổi cam để mở lại.';
+    }
+  }
+
+  function stopRemoteCameraStream(notifyWatch) {
+    if (remoteCamStream) {
+      remoteCamStream.getTracks().forEach((t) => { try { t.stop(); } catch (e) { /* ignore */ } });
+      remoteCamStream = null;
+    }
+    const video = $('remoteCamVideo');
+    if (video) video.srcObject = null;
+    if (notifyWatch && Watch.setWatchCameraMode) Watch.setWatchCameraMode(false);
+  }
+
+  function captureRemotePhoto() {
+    const video = $('remoteCamVideo');
+    const canvas = $('remoteCamCanvas');
+    if (!video || !canvas || !video.videoWidth) {
+      showToast('Camera chưa sẵn sàng.');
+      return;
+    }
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    lastCamDataUrl = canvas.toDataURL('image/jpeg', 0.9);
+    const img = $('camPreviewImg');
+    if (img) {
+      img.src = lastCamDataUrl;
+      img.classList.remove('hidden');
+    }
+    if ($('downloadCamPhotoBtn')) $('downloadCamPhotoBtn').classList.remove('hidden');
+    const flash = $('camFlashOverlay');
+    if (flash) {
+      flash.classList.remove('hidden');
+      setTimeout(() => flash.classList.add('hidden'), 140);
+    }
+    playBeep(980, 90);
+    showToast('📸 Đã chụp ảnh từ xa qua FB058!');
+  }
+
   // ==================== HR / SPO2 HISTORY CHARTS ====================
   const HR_HIST_KEY = 'goojodoq_hr_history_v1';
   const SPO2_HIST_KEY = 'goojodoq_spo2_history_v1';
@@ -1334,7 +1528,11 @@
       }
     }
 
-    // Live HR/SpO2 History Charts & Alert threshold
+    // HR History & Alert controls
+    if ($('notifFilterSelect')) $('notifFilterSelect').value = ws.notifFilterMode === 'all' ? 'all' : 'smart';
+    if ($('dndToggle')) $('dndToggle').checked = ws.dndEnabled !== false;
+    if ($('sedentaryToggle')) $('sedentaryToggle').checked = ws.sedentaryEnabled !== false;
+    if ($('dailySummaryToggle')) $('dailySummaryToggle').checked = ws.dailySummaryEnabled !== false;
     updateMetricChartsFromStatus(ws);
     if ($('hrAlertMaxSelect')) {
       $('hrAlertMaxSelect').value = String(ws.hrAlertMax || 170);
@@ -1704,7 +1902,9 @@
     });
     document.querySelectorAll('.modal-backdrop').forEach((bd) => {
       bd.addEventListener('click', (e) => {
-        if (e.target === bd) bd.classList.add('hidden');
+        if (e.target === bd) {
+          closeModal(bd.id);
+        }
       });
     });
 
@@ -2181,6 +2381,95 @@
       const res = ws.walkActive ? Watch.stopWalkSession() : Watch.startWalkSession();
       showToast(res.message);
     });
+
+    // Smart Filter, Night DND, Sedentary & Daily Summary controls
+    $('notifFilterSelect').addEventListener('change', (e) => {
+      const mode = e.target.value === 'all' ? 'all' : 'smart';
+      Watch.setNotifFilterMode(mode);
+      showToast(mode === 'smart' ? '🛡 Đã bật lọc thông minh (chỉ Zalo / SMS / Ngân hàng).' : 'Đã chuyển sang nhận thông báo tất cả app.');
+    });
+    $('dndToggle').addEventListener('change', (e) => {
+      Watch.setDndSettings(e.target.checked, 23, 6);
+      showToast(e.target.checked ? '🌙 Đã bật Không làm phiền ban đêm (23h–6h).' : 'Đã tắt Không làm phiền ban đêm.');
+    });
+    $('sedentaryToggle').addEventListener('change', (e) => {
+      Watch.setSedentaryEnabled(e.target.checked);
+      showToast(e.target.checked ? '🪑 Đã bật nhắc chống ngồi lâu mỗi 60 phút!' : 'Đã tắt nhắc chống ngồi lâu.');
+    });
+    $('dailySummaryToggle').addEventListener('change', (e) => {
+      Watch.setDailySummaryEnabled(e.target.checked);
+      showToast(e.target.checked ? '🏆 Đã bật tổng kết cuối ngày lúc 21:30 lên FB058!' : 'Đã tắt tổng kết cuối ngày.');
+    });
+
+    // Body Metrics & Fat-Loss Macro Tracker
+    $('saveBodyMetricsBtn').addEventListener('click', () => {
+      const w = parseFloat($('bodyWeightInput').value);
+      const h = parseFloat($('bodyHeightInput').value);
+      const waist = parseFloat($('bodyWaistInput').value) || 0;
+      if (!w || w < 30 || w > 200 || !h || h < 120 || h > 220) {
+        showToast('Hãy nhập cân nặng (30–200kg) và chiều cao (120–220cm) hợp lệ nhé!');
+        return;
+      }
+      const metrics = { weight: w, height: h, waist: waist, updatedAt: Date.now() };
+      try { localStorage.setItem(BODY_METRICS_KEY, JSON.stringify(metrics)); } catch (e) { /* ignore */ }
+      pushMetricSample(WEIGHT_HIST_KEY, w);
+      renderBodyMetrics();
+      showToast('💾 Đã lưu cân nặng ' + w + 'kg & cập nhật mục tiêu Calo / Protein!');
+    });
+    $('askAiBodyBtn').addEventListener('click', () => {
+      const m = loadBodyMetrics();
+      const prompt = m.weight
+        ? ('Tôi đang nặng ' + m.weight + 'kg, cao ' + m.height + 'cm' + (m.waist ? (', vòng eo ' + m.waist + 'cm') : '') + '. Hãy tối ưu giáo án tập tại nhà và thực đơn giảm mỡ giữ cơ cho tôi!')
+        : 'Hãy tư vấn cách tính calo thâm hụt và sắp xếp lịch tập tại nhà giảm mỡ tăng cơ cho tôi!';
+      switchTab('tab-ai');
+      sendChatPrompt(prompt);
+    });
+
+    // Pomodoro Focus Timer controls
+    $('pomoModeSelect').addEventListener('change', () => {
+      if (!pomoState.running) {
+        resetPomodoro();
+      }
+    });
+    $('pomoStartBtn').addEventListener('click', () => {
+      if (pomoState.running) pausePomodoro();
+      else startPomodoro();
+    });
+    $('pomoResetBtn').addEventListener('click', resetPomodoro);
+
+    // Remote Camera Shutter via FB058
+    $('openRemoteCameraBtn').addEventListener('click', openRemoteCamera);
+    $('flipCamBtn').addEventListener('click', () => {
+      camFacingMode = camFacingMode === 'environment' ? 'user' : 'environment';
+      startRemoteCameraStream();
+    });
+    $('snapCamBtn').addEventListener('click', captureRemotePhoto);
+    $('downloadCamPhotoBtn').addEventListener('click', () => {
+      if (!lastCamDataUrl) return;
+      const a = document.createElement('a');
+      a.href = lastCamDataUrl;
+      a.download = 'GOOJODOQ-FB058-' + Date.now() + '.jpg';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast('⬇ Đã tải ảnh về máy!');
+    });
+    if (Watch.onCameraShutter) {
+      Watch.onCameraShutter(() => {
+        const modal = $('remoteCameraModal');
+        if (modal && !modal.classList.contains('hidden')) {
+          captureRemotePhoto();
+        }
+      });
+    }
+    if (Watch.onCameraClosed) {
+      Watch.onCameraClosed(() => {
+        const modal = $('remoteCameraModal');
+        if (modal && !modal.classList.contains('hidden')) {
+          closeModal('remoteCameraModal');
+        }
+      });
+    }
 
     $('toggleLogsBtn').addEventListener('click', () => {
       logsExpanded = !logsExpanded;

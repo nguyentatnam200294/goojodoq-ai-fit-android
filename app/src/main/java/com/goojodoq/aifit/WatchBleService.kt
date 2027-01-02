@@ -69,6 +69,13 @@ class WatchBleService : Service() {
         const val KEY_ALARMS_JSON = "watch_alarms_json"
         const val KEY_AUTO_WALK_ENABLED = "auto_walk_enabled"
         const val KEY_WALK_HISTORY_JSON = "walk_history_json"
+        const val KEY_DND_ENABLED = "dnd_enabled"
+        const val KEY_DND_START_HOUR = "dnd_start_hour"
+        const val KEY_DND_END_HOUR = "dnd_end_hour"
+        const val KEY_NOTIF_FILTER_MODE = "notif_filter_mode"
+        const val KEY_SEDENTARY_ENABLED = "sedentary_enabled"
+        const val KEY_DAILY_SUMMARY_ENABLED = "daily_summary_enabled"
+        const val KEY_LAST_SUMMARY_DATE = "last_summary_date"
         const val DEFAULT_MAC = "AF:57:10:EA:15:F3"
 
         const val ACTION_START = "com.goojodoq.aifit.START"
@@ -100,6 +107,8 @@ class WatchBleService : Service() {
         const val ACTION_SET_AUTO_WALK = "com.goojodoq.aifit.SET_AUTO_WALK"
         const val ACTION_START_WALK = "com.goojodoq.aifit.START_WALK"
         const val ACTION_STOP_WALK = "com.goojodoq.aifit.STOP_WALK"
+        const val ACTION_OPEN_CAMERA = "com.goojodoq.aifit.OPEN_CAMERA"
+        const val ACTION_CLOSE_CAMERA = "com.goojodoq.aifit.CLOSE_CAMERA"
         const val ACTION_SEND_RAW = "com.goojodoq.aifit.SEND_RAW"
 
         const val EXTRA_ALL_DEVICES = "all_devices"
@@ -159,6 +168,9 @@ class WatchBleService : Service() {
     private var findPhoneRingtone: Ringtone? = null
     private var lastWeatherSyncAt = 0L
     private var lastWaterReminderAt = 0L
+    private var lastSedentarySteps = -1
+    private var lastSedentaryMoveAt = 0L
+    private var lastSedentaryNotifAt = 0L
 
     // Auto-detect Walking / Running cadence detector & session state
     private var lastWalkEvalSteps = -1
@@ -216,6 +228,39 @@ class WatchBleService : Service() {
                             )
                             WatchStateBus.addLog("ok", "Đã nhắc uống nước lên đồng hồ FB058.")
                         }
+                    }
+                }
+                val calNow = Calendar.getInstance()
+                val hourNow = calNow.get(Calendar.HOUR_OF_DAY)
+                // Sedentary alert: 60 minutes without >= 15 steps (08:00–21:00)
+                if (WatchStateBus.sedentaryEnabled && !WatchStateBus.walkActive && hourNow in 8..21) {
+                    if (lastSedentaryMoveAt == 0L) {
+                        lastSedentaryMoveAt = now
+                        lastSedentarySteps = WatchStateBus.steps
+                    } else if (now - lastSedentaryMoveAt >= 60 * 60_000L && now - lastSedentaryNotifAt >= 60 * 60_000L) {
+                        lastSedentaryNotifAt = now
+                        lastSedentaryMoveAt = now
+                        sendCommand(
+                            MoyoungProtocol.CMD_SEND_MESSAGE,
+                            MoyoungProtocol.notifyPayload("🪑 Đứng dậy nào!", "Bạn đã ngồi 60 phút — vươn vai & đi lại 2 phút nhé!", MoyoungProtocol.NOTIFY_OTHER),
+                            "sedentary_alert"
+                        )
+                        WatchStateBus.addLog("ok", "Đã nhắc chống ngồi lâu lên FB058.")
+                    }
+                }
+                // Daily 21:30 watch summary notification
+                if (WatchStateBus.dailySummaryEnabled && hourNow == 21 && calNow.get(Calendar.MINUTE) >= 30) {
+                    val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+                    val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                    if (prefs.getString(KEY_LAST_SUMMARY_DATE, "") != todayStr) {
+                        prefs.edit().putString(KEY_LAST_SUMMARY_DATE, todayStr).apply()
+                        val summary = "${WatchStateBus.steps} bước • ${WatchStateBus.distanceM}m • ~${WatchStateBus.calories} kcal • Tuyệt vời!"
+                        sendCommand(
+                            MoyoungProtocol.CMD_SEND_MESSAGE,
+                            MoyoungProtocol.notifyPayload("🏆 Tổng kết hôm nay", summary, MoyoungProtocol.NOTIFY_OTHER),
+                            "daily_summary"
+                        )
+                        WatchStateBus.addLog("ok", "Đã đẩy tổng kết cuối ngày lên FB058.")
                     }
                 }
             }
@@ -458,6 +503,13 @@ class WatchBleService : Service() {
             ACTION_STOP_WALK -> {
                 finishWalkSession(manual = true)
             }
+            ACTION_OPEN_CAMERA -> {
+                sendCommand(MoyoungProtocol.CMD_SWITCH_CAMERA_VIEW, ByteArray(0), "open_camera")
+                WatchStateBus.addLog("ok", "📸 Đã mở chế độ Chụp ảnh từ xa trên FB058!")
+            }
+            ACTION_CLOSE_CAMERA -> {
+                sendCommand(MoyoungProtocol.CMD_RETURN_PRINCIPAL_SCREEN, ByteArray(0), "close_camera")
+            }
             ACTION_SEND_RAW -> {
                 val hex = intent.getStringExtra(EXTRA_HEX) ?: ""
                 val bytes = MoyoungProtocol.hexToBytes(hex)
@@ -491,6 +543,12 @@ class WatchBleService : Service() {
         }
         WatchStateBus.autoWalkEnabled = prefs.getBoolean(KEY_AUTO_WALK_ENABLED, true)
         WatchStateBus.walkHistoryJson = prefs.getString(KEY_WALK_HISTORY_JSON, "[]") ?: "[]"
+        WatchStateBus.dndEnabled = prefs.getBoolean(KEY_DND_ENABLED, true)
+        WatchStateBus.dndStartHour = prefs.getInt(KEY_DND_START_HOUR, 23)
+        WatchStateBus.dndEndHour = prefs.getInt(KEY_DND_END_HOUR, 6)
+        WatchStateBus.notifFilterMode = prefs.getString(KEY_NOTIF_FILTER_MODE, "smart") ?: "smart"
+        WatchStateBus.sedentaryEnabled = prefs.getBoolean(KEY_SEDENTARY_ENABLED, true)
+        WatchStateBus.dailySummaryEnabled = prefs.getBoolean(KEY_DAILY_SUMMARY_ENABLED, true)
     }
 
     private fun recordWalkHrSample(bpm: Int) {
@@ -1331,6 +1389,10 @@ class WatchBleService : Service() {
                     WatchStateBus.steps = snap.steps
                     WatchStateBus.distanceM = snap.distanceM
                     WatchStateBus.calories = snap.calories
+                    if (lastSedentarySteps < 0 || snap.steps < lastSedentarySteps || snap.steps - lastSedentarySteps >= 15) {
+                        lastSedentarySteps = snap.steps
+                        lastSedentaryMoveAt = System.currentTimeMillis()
+                    }
                     onStepsSnapshotForWalk(snap.steps, snap.distanceM, snap.calories)
                     WatchStateBus.addLog("ok", "Bước chân: ${snap.steps} • ${snap.distanceM}m • ${snap.calories} kcal")
                     updateForegroundNotification("${WatchStateBus.deviceName} • ${snap.steps} bước • ♥ ${if (WatchStateBus.heartRate > 0) "${WatchStateBus.heartRate}" else "--"}")
@@ -1403,6 +1465,13 @@ class WatchBleService : Service() {
                         is MoyoungProtocol.WatchEvent.WeatherRequest -> {
                             WatchStateBus.addLog("info", "Đồng hồ yêu cầu cập nhật thời tiết → đang tải lại...")
                             syncWeatherToWatch(WatchStateBus.weatherCity)
+                        }
+                        is MoyoungProtocol.WatchEvent.CameraShutter -> {
+                            WatchStateBus.addLog("ok", "📸 Đồng hồ FB058 bấm chụp ảnh!")
+                            WatchStateBus.emitCameraShutter()
+                        }
+                        is MoyoungProtocol.WatchEvent.CameraClosed -> {
+                            WatchStateBus.emitCameraClosed()
                         }
                         is MoyoungProtocol.WatchEvent.SleepData -> {
                             WatchStateBus.sleepTotalMin = ev.summary.totalMin

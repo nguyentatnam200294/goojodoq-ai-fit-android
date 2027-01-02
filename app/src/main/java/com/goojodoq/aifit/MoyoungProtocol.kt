@@ -38,9 +38,11 @@ object MoyoungProtocol {
     const val CMD_SET_WEATHER_TODAY = 67
     const val CMD_SET_MUSIC_INFO = 68
     const val CMD_SET_WEATHER_LOCATION = 69
+    const val CMD_RETURN_PRINCIPAL_SCREEN = 83
     const val CMD_FIND_MY_WATCH = 97
     const val CMD_FIND_MY_PHONE = 98
     const val CMD_NOTIFY_WEATHER_CHANGE = 100
+    const val CMD_SWITCH_CAMERA_VIEW = 102
     const val CMD_NOTIFY_PHONE_OP = 103
     const val CMD_START_STOP_DYNAMIC_HR = 104
     const val CMD_TRIGGER_MEASURE_BP = 105
@@ -392,6 +394,8 @@ object MoyoungProtocol {
         data class PhoneOperation(val op: Int) : WatchEvent()
         data class FindPhone(val start: Boolean) : WatchEvent()
         object WeatherRequest : WatchEvent()
+        object CameraShutter : WatchEvent()
+        object CameraClosed : WatchEvent()
         data class SleepData(val summary: SleepSummary) : WatchEvent()
         data class RawFrame(val cmd: Int, val payload: ByteArray) : WatchEvent()
     }
@@ -449,6 +453,8 @@ object MoyoungProtocol {
                 WatchEvent.FindPhone(start)
             }
             CMD_NOTIFY_WEATHER_CHANGE -> WatchEvent.WeatherRequest
+            CMD_SWITCH_CAMERA_VIEW -> WatchEvent.CameraShutter
+            CMD_RETURN_PRINCIPAL_SCREEN -> WatchEvent.CameraClosed
             CMD_SYNC_SLEEP -> {
                 val summary = parseSleepPayload(payload)
                 if (summary != null) WatchEvent.SleepData(summary) else WatchEvent.RawFrame(cmd, payload)

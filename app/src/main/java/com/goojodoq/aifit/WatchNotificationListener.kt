@@ -10,6 +10,7 @@ import android.media.session.PlaybackState
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -306,6 +307,22 @@ class WatchNotificationListener : NotificationListenerService() {
             else -> MoyoungProtocol.NOTIFY_OTHER
         }
 
+        // Night DND: mute non-call watch alerts during configured sleep window
+        val dndEnabled = prefs.getBoolean(WatchBleService.KEY_DND_ENABLED, true)
+        if (dndEnabled && nType != MoyoungProtocol.NOTIFY_CALL) {
+            val startH = prefs.getInt(WatchBleService.KEY_DND_START_HOUR, 23)
+            val endH = prefs.getInt(WatchBleService.KEY_DND_END_HOUR, 6)
+            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            val inDnd = if (startH > endH) (hour >= startH || hour < endH) else (hour in startH until endH)
+            if (inDnd) return
+        }
+
+        // Smart Notification Filter: allow only messaging, calls, SMS, mail, calendar & Vietnam banking/wallets
+        val filterMode = prefs.getString(WatchBleService.KEY_NOTIF_FILTER_MODE, "smart") ?: "smart"
+        if (filterMode == "smart" && nType != MoyoungProtocol.NOTIFY_CALL && nType != MoyoungProtocol.NOTIFY_SMS) {
+            if (!isImportantPackage(pkg)) return
+        }
+
         WatchBleService.dispatch(this, WatchBleService.ACTION_SEND_NOTIF) {
             putExtra(WatchBleService.EXTRA_TITLE, title.ifEmpty { pkg.substringAfterLast('.') })
             putExtra(WatchBleService.EXTRA_BODY, text)
@@ -397,5 +414,18 @@ class WatchNotificationListener : NotificationListenerService() {
             putExtra(WatchBleService.EXTRA_ARTIST, artist)
             putExtra(WatchBleService.EXTRA_PLAYING, true)
         }
+    }
+
+    private fun isImportantPackage(pkg: String): Boolean {
+        val lower = pkg.lowercase(Locale.getDefault())
+        val allowKeywords = listOf(
+            "zalo", "orca", "facebook.katana", "telegram", "whatsapp", "viber", "line",
+            "messaging", "mms", "sms", "dialer", "telecom", "gmail", "outlook", "mail",
+            "calendar", "clock", "alarm",
+            "vcb", "mbmobile", "techcombank", "bidv", "vietinbank", "tpb", "acb",
+            "vpbank", "momo", "zalopay", "sacombank", "agribank", "vib", "cake",
+            "timo", "bank", "shb", "ocb", "hdbank", "msb", "eximbank"
+        )
+        return allowKeywords.any { lower.contains(it) }
     }
 }
