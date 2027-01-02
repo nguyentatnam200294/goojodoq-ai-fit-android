@@ -337,17 +337,30 @@
       const kcalStr = (hc.kcalEaten || 0) + '/' + (hc.kcalTarget || 1800) + ' kcal';
       const proStr = (hc.proteinEaten || 0) + '/' + (hc.proteinTarget || 120) + 'g đạm';
       const waterStr = (hc.waterMl || 0) + '/' + (hc.waterTargetMl || 2500) + ' ml';
+      const moodMap = { great: '🔥 Sung sức', ok: '🙂 Bình thường', tired: '😮‍💨 Hơi mệt', sore: '🤕 Đau mỏi' };
+      const moodStr = hc.energyMood ? (moodMap[hc.energyMood] || '🙂 Bình thường') : 'chưa check-in';
+      const readyStr = (typeof hc.readinessScore === 'number' && hc.readinessScore > 0) ? (hc.readinessScore + '/100') : '--';
+      const fastStr = hc.fastingActive
+        ? (Number(hc.fastingElapsedHrs || 0).toFixed(1) + '/' + (hc.fastingTargetHrs || 16) + 'h')
+        : 'chưa bật';
       let tip = 'Giữ nhịp vận động đều và ngủ trước 23:00 để đốt mỡ tối ưu!';
-      if (hc.sleepTotalMin > 0 && hc.sleepTotalMin < 360) tip = 'Hôm nay ngủ ít — ưu tiên tập nhẹ, giãn cơ và uống đủ nước nhé!';
-      else if (hc.steps >= 8000) tip = 'Quá đỉnh! Bạn đã đạt mục tiêu bước chân hôm nay — tối nay nghỉ ngơi thật tốt.';
-      else if (hc.waterMl < (hc.waterTargetMl || 2500) * 0.5) tip = 'Bạn mới uống hơi ít nước — nhớ bù thêm 1–2 ly ngay nhé!';
+      if (hc.energyMood === 'tired' || hc.energyMood === 'sore') {
+        tip = 'Hôm nay cơ thể đang mệt/đau mỏi — ưu tiên giảm tải, tập giãn cơ 15 phút và ngủ sớm nhé!';
+      } else if (hc.sleepTotalMin > 0 && hc.sleepTotalMin < 360) {
+        tip = 'Hôm nay ngủ ít — ưu tiên tập nhẹ, giãn cơ và uống đủ nước nhé!';
+      } else if (hc.steps >= 8000) {
+        tip = 'Quá đỉnh! Bạn đã đạt mục tiêu bước chân hôm nay — tối nay nghỉ ngơi thật tốt.';
+      } else if (hc.waterMl < (hc.waterTargetMl || 2500) * 0.5) {
+        tip = 'Bạn mới uống hơi ít nước — nhớ bù thêm 1–2 ly ngay nhé!';
+      }
       return {
         reply: '**🩺 Đánh giá nhanh sức khỏe hôm nay (từ FB058):**\n' +
+          '• Điểm Sẵn Sàng: **' + readyStr + '** • Thể trạng: **' + moodStr + '**\n' +
           '• Bước chân: **' + Number(hc.steps || 0).toLocaleString('vi-VN') + ' bước**\n' +
           '• Nhịp tim: **' + hrStr + '** • SpO₂: **' + spStr + '**\n' +
           '• Giấc ngủ đêm qua: **' + sleepStr + '**\n' +
           '• Dinh dưỡng: **' + kcalStr + '** • **' + proStr + '**\n' +
-          '• Nước uống: **' + waterStr + '**\n\n' +
+          '• Nước uống: **' + waterStr + '** • Nhịn ăn: **' + fastStr + '**\n\n' +
           '💡 *Lời khuyên:* ' + tip,
         upgrade: null,
         usedRemote: false
@@ -364,6 +377,21 @@
         reply: '**🍽 Gợi ý bữa tối giảm mỡ giữ cơ:**\n' +
           'Hôm nay bạn còn lại khoảng **' + remKcal + ' kcal** và **' + remPro + 'g đạm**.\n\n' +
           suggestion + '\n\n💧 *Uống thêm 1 ly nước ấm trước khi ăn 20 phút giúp no lâu hơn!*',
+        upgrade: null,
+        usedRemote: false
+      };
+    }
+
+    if (/(nhin an|16:8|14:10|18:6|fasting|nhin doi)/.test(text)) {
+      const fStatus = (hc && hc.fastingActive)
+        ? ('Bạn đang nhịn ăn được **' + Number(hc.fastingElapsedHrs || 0).toFixed(1) + ' / ' + (hc.fastingTargetHrs || 16) + ' giờ**.')
+        : 'Hiện bạn chưa bật đồng hồ nhịn ăn — có thể bật ở **Tab Giáo Án → ⏳ Nhịn ăn gián đoạn**.';
+      return {
+        reply: '**⏳ Chiến lược tập tại nhà khi nhịn ăn gián đoạn (16:8):**\n' +
+          fStatus + '\n\n' +
+          '• **Giờ 12–16 (đốt mỡ tối ưu):** Rất hợp đi bộ nhanh hoặc cardio nhẹ nhàng (nhịp tim 115–135 BPM trên FB058).\n' +
+          '• **Sát giờ ăn (giờ 15–16):** Tập bài tăng cơ chính (hít đất, squat, bụng) rồi ăn ngay bữa đầu tiên **giàu đạm (30–45g protein)** để giữ cơ tối đa.\n' +
+          '• **Lưu ý:** Uống đủ nước lọc + chút điện giải / muối hồng, dừng ngay nếu thấy chóng mặt.',
         upgrade: null,
         usedRemote: false
       };

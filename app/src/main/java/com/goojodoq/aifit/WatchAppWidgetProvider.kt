@@ -51,7 +51,9 @@ class WatchAppWidgetProvider : AppWidgetProvider() {
             val statusStr = if (WatchStateBus.connected) "● Đã nối" else "● Chờ BLE"
             val hrStr = if (WatchStateBus.heartRate > 0) "${WatchStateBus.heartRate}" else "--"
             val spStr = if (WatchStateBus.spo2 > 0) "${WatchStateBus.spo2}%" else "--%"
-            val metricsStr = "👟 ${WatchStateBus.steps}  •  ♥ $hrStr BPM  •  O₂ $spStr"
+            val goal = WatchStateBus.goalSteps.coerceAtLeast(1000)
+            val pct = ((WatchStateBus.steps * 100) / goal).coerceIn(0, 999)
+            val metricsStr = "👟 ${WatchStateBus.steps} ($pct%)  •  ♥ $hrStr  •  O₂ $spStr"
 
             views.setTextViewText(R.id.widgetBattery, batStr)
             views.setTextViewText(R.id.widgetStatus, statusStr)
@@ -74,6 +76,10 @@ class WatchAppWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(
                 R.id.widgetBtnFind,
                 servicePendingIntent(context, WatchBleService.ACTION_FIND_WATCH, 102)
+            )
+            views.setOnClickPendingIntent(
+                R.id.widgetBtnSync,
+                servicePendingIntent(context, WatchBleService.ACTION_SYNC_ALL, 103)
             )
             mgr.updateAppWidget(appWidgetId, views)
         }

@@ -742,7 +742,7 @@
 
   function getAppVersionName() {
     if (hasNative()) return global.AndroidWatch.getAppVersionName();
-    return '3.2.0';
+    return '3.3.0';
   }
 
   function checkApkUpdate() {

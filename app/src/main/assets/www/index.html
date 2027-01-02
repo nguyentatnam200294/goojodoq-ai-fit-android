@@ -181,6 +181,14 @@
           <button id="pushReadinessBtn" class="btn btn-ghost btn-xs" type="button">📡</button>
         </div>
 
+        <!-- Daily Energy & Recovery Check-in -->
+        <div id="checkinBar" class="checkin-bar" aria-label="Trạng thái cơ thể hôm nay">
+          <button class="checkin-pill" type="button" data-mood="great">🔥 Sung sức</button>
+          <button class="checkin-pill" type="button" data-mood="ok">🙂 Ổn</button>
+          <button class="checkin-pill" type="button" data-mood="tired">😮‍💨 Mệt</button>
+          <button class="checkin-pill" type="button" data-mood="sore">🤕 Đau mỏi</button>
+        </div>
+
         <!-- 7-day strip -->
         <div class="section-head">
           <h2>Lịch tập 7 ngày <span class="muted-tag">Thay 120+ bài cũ</span></h2>
@@ -268,6 +276,7 @@
         <div class="card">
           <div class="section-head" style="margin:0 0 8px;">
             <h3 class="card-title" style="margin:0;">🍽 Nhật ký Ăn uống hôm nay</h3>
+            <span class="inline-tag" id="deficitBadge">Còn +1800 kcal</span>
             <button id="clearMealsBtn" class="btn btn-ghost btn-xs" type="button">🗑 Xóa ngày</button>
           </div>
           <div class="meal-bars">
@@ -489,6 +498,7 @@
         <div class="chip-scroll">
           <button class="prompt-chip" type="button" data-prompt="Đánh giá sức khỏe hôm nay dựa trên chỉ số đồng hồ và dinh dưỡng của tôi">🩺 Đánh giá sức khỏe hôm nay</button>
           <button class="prompt-chip" type="button" data-prompt="Gợi ý bữa tối giảm mỡ giữ cơ dựa trên calo và đạm còn lại hôm nay">🍽 Gợi ý bữa tối giữ cơ</button>
+          <button class="prompt-chip" type="button" data-prompt="Tư vấn cách tập tại nhà hiệu quả khi đang nhịn ăn 16:8">⏳ Tập khi nhịn ăn 16:8</button>
           <button class="prompt-chip" type="button" data-prompt="Nâng độ khó +1 cấp để đốt mỡ mạnh hơn">⚡ Nâng độ khó +1</button>
           <button class="prompt-chip" type="button" data-prompt="Tôi hơi đau gối, đổi toàn bộ bài không nhảy">🦵 Êm gối</button>
           <button class="prompt-chip" type="button" data-prompt="Rút gọn buổi tập còn 15 phút">⏱ Còn 15 phút</button>
@@ -1086,7 +1096,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <span class="version-badge" id="appVersionLabel">v3.2.0 Native</span>
+            <span class="version-badge" id="appVersionLabel">v3.3.0 Native</span>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>

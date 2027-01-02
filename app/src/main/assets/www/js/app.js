@@ -246,6 +246,7 @@
     if (typeof renderAchievementBadges === 'function') renderAchievementBadges();
     if (typeof renderPrWall === 'function') renderPrWall();
     if (typeof renderReadinessCard === 'function') renderReadinessCard();
+    if (typeof renderCheckinBar === 'function') renderCheckinBar();
     strip.innerHTML = st.weekPlan.map((d) => {
       const classes = ['day-pill'];
       if (d.dayIndex === st.selectedDayIndex) classes.push('active');
@@ -294,6 +295,7 @@
               '<div class="ex-tip">' + escapeHtml(item.tip || '') + '</div>' +
             '</div>' +
             '<div class="ex-actions">' +
+              '<button type="button" class="ex-move-btn ex-swap-btn" data-swap-idx="' + idx + '" title="Đổi bài tương đương">⇄</button>' +
               '<button type="button" class="ex-move-btn" data-move="up" data-idx="' + idx + '"' + (idx === 0 ? ' disabled' : '') + ' title="Đưa lên">▲</button>' +
               '<button type="button" class="ex-move-btn" data-move="down" data-idx="' + idx + '"' + (idx === selectedDay.exercises.length - 1 ? ' disabled' : '') + ' title="Đưa xuống">▼</button>' +
             '</div>' +
@@ -304,7 +306,12 @@
       listEl.querySelectorAll('[data-edit-uid]').forEach((el) => {
         el.addEventListener('click', () => openEditExerciseModal(el.dataset.editUid));
       });
-      listEl.querySelectorAll('.ex-move-btn').forEach((btn) => {
+      listEl.querySelectorAll('.ex-swap-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          swapExerciseAt(st.selectedDayIndex, parseInt(btn.dataset.swapIdx, 10));
+        });
+      });
+      listEl.querySelectorAll('.ex-move-btn[data-move]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const idx = parseInt(btn.dataset.idx, 10);
           const dir = btn.dataset.move === 'up' ? -1 : 1;
@@ -1180,6 +1187,7 @@
       const bm = loadBodyMetrics();
       const meals = getTodayMeals();
       const targets = getMacroTargets();
+      const fCtx = loadFastingState();
       const healthCtx = {
         steps: ws.steps || 0,
         heartRate: ws.heartRate || 0,
@@ -1191,7 +1199,13 @@
         proteinTarget: targets.protein,
         waterMl: getTodayWaterMl(),
         waterTargetMl: getWaterTargetMl(),
-        weight: bm.weight || 0
+        weight: bm.weight || 0,
+        readinessScore: computeReadinessScore(),
+        energyMood: getTodayMood(),
+        fastingActive: fCtx.active,
+        fastingElapsedHrs: fCtx.active ? Math.max(0, (Date.now() - fCtx.startTime) / 3600000) : 0,
+        fastingTargetHrs: fCtx.targetHours,
+        maxStepsPr: loadPrRecords().maxSteps
       };
       const result = await AI.callGeminiCoach(clean, Store.getState(), healthCtx);
       const cur = Store.getState();
@@ -1243,7 +1257,12 @@
     if (streak >= 3) score += 4;
     if (streak >= 7) score -= 4; // gentle recovery nudge
 
-    return Math.max(25, Math.min(100, Math.round(score)));
+    const mood = typeof getTodayMood === 'function' ? getTodayMood() : '';
+    if (mood === 'great') score += 8;
+    else if (mood === 'tired') score -= 12;
+    else if (mood === 'sore') score -= 15;
+
+    return Math.max(20, Math.min(100, Math.round(score)));
   }
 
   function renderReadinessCard() {
@@ -1608,6 +1627,72 @@
     try { localStorage.setItem(PR_RECORDS_KEY, JSON.stringify(rec)); } catch (e) { /* ignore */ }
   }
 
+  // ==================== v3.3.0: DAILY CHECK-IN & INSTANT SWAP ====================
+  const DAILY_CHECKIN_KEY = 'goojodoq_daily_checkin_v1';
+
+  function loadAllCheckins() {
+    try { return JSON.parse(localStorage.getItem(DAILY_CHECKIN_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+
+  function getTodayDateKey() {
+    const d = new Date();
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
+
+  function getTodayMood() {
+    const all = loadAllCheckins();
+    return all[getTodayDateKey()] || '';
+  }
+
+  function setTodayMood(mood) {
+    const all = loadAllCheckins();
+    all[getTodayDateKey()] = mood;
+    try { localStorage.setItem(DAILY_CHECKIN_KEY, JSON.stringify(all)); } catch (e) { /* ignore */ }
+  }
+
+  function renderCheckinBar() {
+    const bar = $('checkinBar');
+    if (!bar) return;
+    const mood = getTodayMood();
+    bar.querySelectorAll('[data-mood]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.mood === mood);
+    });
+  }
+
+  function swapExerciseAt(dayIdx, exIdx) {
+    const st = Store.getState();
+    const day = st.weekPlan[dayIdx];
+    if (!day || !day.exercises[exIdx]) return;
+    const cur = day.exercises[exIdx];
+    const usedIds = new Set(day.exercises.map((x) => x.exerciseId));
+    const lib = Store.EXERCISE_LIBRARY || [];
+    let pool = lib.filter((e) =>
+      e.group === cur.group &&
+      e.id !== cur.exerciseId &&
+      !usedIds.has(e.id) &&
+      (!st.profile.kneeSafe || e.impact === 'low')
+    );
+    if (!pool.length) {
+      pool = lib.filter((e) =>
+        e.group !== 'recovery' &&
+        e.id !== cur.exerciseId &&
+        !usedIds.has(e.id) &&
+        (!st.profile.kneeSafe || e.impact === 'low')
+      );
+    }
+    if (!pool.length) {
+      showToast('Chưa có bài thay thế phù hợp trong thư viện.');
+      return;
+    }
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const nextItem = Store.buildItem(pick.id, { sets: cur.sets, restSec: cur.restSec });
+    if (!nextItem) return;
+    day.exercises[exIdx] = nextItem;
+    Store.saveState(st);
+    renderPlanTab();
+    showToast('⇄ Đã đổi sang "' + nextItem.name + '"!');
+  }
+
   function renderPrWall() {
     const grid = $('prWallGrid');
     if (!grid) return;
@@ -1857,6 +1942,17 @@
     const sumPro = meals.reduce((s, x) => s + (Number(x.protein) || 0), 0);
     if ($('mealKcalProgressText')) $('mealKcalProgressText').textContent = sumKcal + ' / ' + targets.kcal + ' kcal';
     if ($('mealProteinProgressText')) $('mealProteinProgressText').textContent = sumPro + ' / ' + targets.protein + 'g';
+    const defBadge = $('deficitBadge');
+    if (defBadge) {
+      const diff = targets.kcal - sumKcal;
+      if (diff >= 0) {
+        defBadge.textContent = 'Còn +' + diff + ' kcal';
+        defBadge.classList.remove('over');
+      } else {
+        defBadge.textContent = 'Vượt +' + Math.abs(diff) + ' kcal';
+        defBadge.classList.add('over');
+      }
+    }
     if ($('mealKcalFill')) $('mealKcalFill').style.width = Math.min(100, Math.round((sumKcal / Math.max(1, targets.kcal)) * 100)) + '%';
     if ($('mealProteinFill')) $('mealProteinFill').style.width = Math.min(100, Math.round((sumPro / Math.max(1, targets.protein)) * 100)) + '%';
     const listEl = $('mealLogList');
@@ -3458,7 +3554,7 @@
       try {
         const bundle = {
           app: 'GOOJODOQ AI Fit',
-          version: '3.2.0',
+          version: '3.3.0',
           exportedAt: new Date().toISOString(),
           workoutState: Store.getState(),
           hrHistory: loadMetricHistory(HR_HIST_KEY),
@@ -3470,7 +3566,8 @@
           sosPhone: loadSosPhone(),
           appTheme: loadAppTheme(),
           fastingState: loadFastingState(),
-          prRecords: loadPrRecords()
+          prRecords: loadPrRecords(),
+          dailyCheckins: loadAllCheckins()
         };
         const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -3505,6 +3602,7 @@
           if (typeof data.appTheme === 'string') applyAppTheme(data.appTheme);
           if (data.fastingState && typeof data.fastingState === 'object') saveFastingState(data.fastingState);
           if (data.prRecords && typeof data.prRecords === 'object') savePrRecords(data.prRecords);
+          if (data.dailyCheckins && typeof data.dailyCheckins === 'object') localStorage.setItem(DAILY_CHECKIN_KEY, JSON.stringify(data.dailyCheckins));
           renderHeader();
           renderPlanTab();
           renderChat();
@@ -3594,17 +3692,45 @@
       showToast(res.message);
     });
 
-    // Readiness Push, Voice AI & Quick Countdown Timer (v2.8.0)
+    // Readiness Multi-Metric Digest Push, Check-in, Voice AI & Quick Countdown Timer
+    if ($('checkinBar')) {
+      $('checkinBar').querySelectorAll('[data-mood]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mood = btn.dataset.mood;
+          setTodayMood(mood);
+          renderCheckinBar();
+          renderReadinessCard();
+          if (mood === 'tired' || mood === 'sore') {
+            showToast('😮‍💨 Đã ghi nhận thể trạng — Điểm Sẵn Sàng đã tự điều chỉnh, bạn có thể nhờ HLV AI hạ nhẹ!');
+          } else {
+            showToast('🔥 Đã ghi nhận thể trạng hôm nay!');
+          }
+        });
+      });
+    }
     $('pushReadinessBtn').addEventListener('click', async () => {
       const score = computeReadinessScore();
-      const advice = ($('readinessAdviceText') && $('readinessAdviceText').textContent) || '';
+      const ws = Watch.getStatus();
+      const meals = getTodayMeals();
+      const kcalSum = meals.reduce((s, x) => s + (Number(x.kcal) || 0), 0);
+      const proSum = meals.reduce((s, x) => s + (Number(x.protein) || 0), 0);
+      const waterMl = getTodayWaterMl();
+      const f = loadFastingState();
+      const lines = [
+        'Bước: ' + Number(ws.steps || 0).toLocaleString('vi-VN') + ' • Tim: ' + (ws.heartRate || '--') + ' | SpO2: ' + (ws.spo2 || '--') + '%',
+        'Ăn: ' + kcalSum + ' kcal (' + proSum + 'g đạm) • Nước: ' + waterMl + 'ml'
+      ];
+      if (f.active) {
+        const hrs = Math.max(0, (Date.now() - f.startTime) / 3600000).toFixed(1);
+        lines.push('Nhịn ăn: ' + hrs + '/' + f.targetHours + 'h');
+      }
       const res = await Watch.pushToWatch({
-        title: '🟢 Sẵn sàng: ' + score + '/100',
-        body: advice.slice(0, 80),
-        header: 'READINESS',
+        title: '📊 Tổng hợp • Sẵn sàng ' + score + '/100',
+        body: lines.join('\n'),
+        header: 'BẢN TIN NGÀY',
         kind: 'upgrade'
       });
-      showToast('📡 ' + (res && res.label ? res.label : 'Đã đẩy Điểm Sẵn Sàng lên FB058!'));
+      showToast('📡 ' + (res && res.label ? res.label : 'Đã đẩy bản tin đa chỉ số lên FB058!'));
     });
     $('aiSpeakToggleBtn').addEventListener('click', () => {
       aiSpeakReplies = !aiSpeakReplies;
@@ -3968,6 +4094,7 @@
     registerServiceWorker();
     renderHeader();
     renderPlanTab();
+    renderCheckinBar();
     renderFastingCard();
     renderPrWall();
     renderWorkoutTab();

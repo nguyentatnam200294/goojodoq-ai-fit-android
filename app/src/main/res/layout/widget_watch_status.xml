@@ -75,12 +75,25 @@
             android:id="@+id/widgetBtnFind"
             android:layout_width="0dp"
             android:layout_height="34dp"
+            android:layout_marginEnd="6dp"
             android:layout_weight="1"
             android:background="@drawable/widget_btn_bg"
             android:gravity="center"
-            android:text="📳 Tìm đồng hồ"
+            android:text="📳 Tìm máy"
             android:textColor="#FF38BDF8"
-            android:textSize="12sp"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widgetBtnSync"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_btn_bg"
+            android:gravity="center"
+            android:text="⚡ Đồng bộ"
+            android:textColor="#FF2DD4BF"
+            android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>
