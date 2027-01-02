@@ -195,6 +195,7 @@ class WatchBleService : Service() {
     private var lastWalkLoc: Location? = null
     private var walkGpsDistMeters = 0f
     private val walkRoutePoints = mutableListOf<Pair<Double, Double>>()
+    private val pastHrAccumulator = mutableListOf<Int>()
 
     private val walkLocationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
@@ -519,8 +520,9 @@ class WatchBleService : Service() {
                 handlePhoneMediaOperation(opCode)
             }
             ACTION_QUERY_PAST_HR -> {
-                sendCommand(MoyoungProtocol.CMD_QUERY_PAST_HR_1, MoyoungProtocol.pastHrQueryPayload(0), "query_past_hr")
-                WatchStateBus.addLog("info", "Đã yêu cầu đồng bộ lịch sử nhịp tim 5 phút/lần từ FB058.")
+                pastHrAccumulator.clear()
+                sendCommand(MoyoungProtocol.CMD_QUERY_PAST_HR_1, MoyoungProtocol.pastHrQueryPayload(0), "query_past_hr_0")
+                WatchStateBus.addLog("info", "Đã yêu cầu đồng bộ lịch sử nhịp tim 24h (5 phút/lần) từ FB058.")
             }
             ACTION_SYNC_WEATHER -> {
                 val city = intent.getStringExtra(EXTRA_CITY)?.takeIf { it.isNotBlank() } ?: WatchStateBus.weatherCity
@@ -1161,6 +1163,12 @@ class WatchBleService : Service() {
                 if (WatchStateBus.connected) sendCurrentVolumeToWatch()
                 WatchStateBus.addLog("ok", "Nhạc: Giảm âm lượng")
             }
+            MoyoungProtocol.OP_DROP_CALL -> {
+                try {
+                    am?.adjustStreamVolume(AudioManager.STREAM_RING, AudioManager.ADJUST_MUTE, 0)
+                } catch (_: Exception) { /* ignore DND policy */ }
+                WatchStateBus.addLog("ok", "📞 Đồng hồ bấm tắt chuông cuộc gọi.")
+            }
         }
         if (WatchStateBus.connected && (op == MoyoungProtocol.OP_PLAY_PAUSE || op == MoyoungProtocol.OP_PLAY || op == MoyoungProtocol.OP_PAUSE)) {
             sendCommand(MoyoungProtocol.CMD_SET_MUSIC_STATE, MoyoungProtocol.musicStatePayload(WatchStateBus.musicPlaying), "music_state_sync")
@@ -1685,6 +1693,25 @@ class WatchBleService : Service() {
                             WatchStateBus.sleepRemMin = ev.summary.remMin
                             WatchStateBus.sleepUpdatedAt = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
                             WatchStateBus.addLog("ok", "Giấc ngủ: ${ev.summary.totalMin / 60}g${ev.summary.totalMin % 60}p (Sâu ${ev.summary.deepMin}p / Nhẹ ${ev.summary.lightMin}p)")
+                        }
+                        is MoyoungProtocol.WatchEvent.PastHeartRate -> {
+                            if (ev.samples.isNotEmpty()) {
+                                pastHrAccumulator.addAll(ev.samples)
+                                val trimmed = if (pastHrAccumulator.size > 36) pastHrAccumulator.takeLast(36) else pastHrAccumulator
+                                val arr = JSONArray()
+                                for (bpm in trimmed) arr.put(bpm)
+                                WatchStateBus.pastHrSamplesJson = arr.toString()
+                            }
+                            if (ev.packetIndex in 0..2) {
+                                val nextIdx = ev.packetIndex + 1
+                                handler.postDelayed({
+                                    if (WatchStateBus.connected) {
+                                        sendCommand(MoyoungProtocol.CMD_QUERY_PAST_HR_1, MoyoungProtocol.pastHrQueryPayload(nextIdx), "query_past_hr_$nextIdx")
+                                    }
+                                }, 120L)
+                            } else {
+                                WatchStateBus.addLog("ok", "Đã đồng bộ ${pastHrAccumulator.size} mốc nhịp tim hôm nay từ FB058!")
+                            }
                         }
                         is MoyoungProtocol.WatchEvent.RawFrame -> {
                             WatchStateBus.addLog("info", "RX cmd=0x${"%02X".format(ev.cmd)} (${ev.payload.size}B): ${MoyoungProtocol.bytesToHex(ev.payload)}")

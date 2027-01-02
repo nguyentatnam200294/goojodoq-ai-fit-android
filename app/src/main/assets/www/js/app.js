@@ -237,6 +237,8 @@
       }).join('');
     }
     if (typeof renderBodyMetrics === 'function') renderBodyMetrics();
+    if (typeof renderDailyMeals === 'function') renderDailyMeals();
+    if (typeof renderWeeklyAnalytics === 'function') renderWeeklyAnalytics();
     strip.innerHTML = st.weekPlan.map((d) => {
       const classes = ['day-pill'];
       if (d.dayIndex === st.selectedDayIndex) classes.push('active');
@@ -1171,6 +1173,212 @@
     }
   }
 
+  // ==================== MEAL LOGGER, WEEKLY ANALYTICS & TABATA/HIIT (v2.6.0) ====================
+  const MEAL_LOG_KEY = 'goojodoq_daily_meals_v1';
+
+  function getTodayDateKey() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function loadAllMeals() {
+    try { return JSON.parse(localStorage.getItem(MEAL_LOG_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+
+  function getTodayMeals() {
+    const all = loadAllMeals();
+    const list = all[getTodayDateKey()];
+    return Array.isArray(list) ? list : [];
+  }
+
+  function saveTodayMeals(list) {
+    const all = loadAllMeals();
+    all[getTodayDateKey()] = list;
+    try { localStorage.setItem(MEAL_LOG_KEY, JSON.stringify(all)); } catch (e) { /* ignore */ }
+  }
+
+  function getMacroTargets() {
+    const m = loadBodyMetrics();
+    if (m.weight && m.height) {
+      const age = Number(m.age) || 25;
+      const isFemale = m.gender === 'female';
+      const bmr = 10 * m.weight + 6.25 * m.height - 5 * age + (isFemale ? -161 : 5);
+      const tdee = bmr * 1.375;
+      return {
+        kcal: Math.max(1300, Math.round(tdee - 400)),
+        protein: Math.round(m.weight * 1.8)
+      };
+    }
+    return { kcal: 1800, protein: 120 };
+  }
+
+  function renderDailyMeals() {
+    const meals = getTodayMeals();
+    const targets = getMacroTargets();
+    const sumKcal = meals.reduce((s, x) => s + (Number(x.kcal) || 0), 0);
+    const sumPro = meals.reduce((s, x) => s + (Number(x.protein) || 0), 0);
+    if ($('mealKcalProgressText')) $('mealKcalProgressText').textContent = sumKcal + ' / ' + targets.kcal + ' kcal';
+    if ($('mealProteinProgressText')) $('mealProteinProgressText').textContent = sumPro + ' / ' + targets.protein + 'g';
+    if ($('mealKcalFill')) $('mealKcalFill').style.width = Math.min(100, Math.round((sumKcal / Math.max(1, targets.kcal)) * 100)) + '%';
+    if ($('mealProteinFill')) $('mealProteinFill').style.width = Math.min(100, Math.round((sumPro / Math.max(1, targets.protein)) * 100)) + '%';
+    const listEl = $('mealLogList');
+    if (listEl) {
+      listEl.innerHTML = meals.length
+        ? meals.map((m, idx) => (
+          '<div class="meal-log-item">' +
+            '<span><strong>' + escapeHtml(m.name) + '</strong> • ' + m.kcal + ' kcal • ' + m.protein + 'g đạm</span>' +
+            '<button type="button" data-del-meal="' + idx + '" aria-label="Xóa món">×</button>' +
+          '</div>'
+        )).join('')
+        : '<div class="setting-sub">Chưa ghi món nào hôm nay — bấm chọn nhanh ở trên nhé!</div>';
+    }
+  }
+
+  function addMealEntry(name, kcal, protein) {
+    const list = getTodayMeals();
+    list.push({ name: name, kcal: Math.max(0, Number(kcal) || 0), protein: Math.max(0, Number(protein) || 0), t: Date.now() });
+    saveTodayMeals(list);
+    renderDailyMeals();
+    showToast('🍽 Đã thêm ' + name + ' (+' + kcal + ' kcal / +' + protein + 'g đạm)!');
+  }
+
+  function renderWeeklyAnalytics() {
+    const st = Store.getState();
+    const ws = Watch.getStatus();
+    const labels = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+    const buckets = [];
+    const now = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now);
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() - i);
+      buckets.push({ key: d.toDateString(), label: labels[d.getDay()], kcal: 0, sessions: 0, min: 0 });
+    }
+    const map = {};
+    buckets.forEach((b) => { map[b.key] = b; });
+    (st.workoutLogs || []).forEach((l) => {
+      const d = new Date(l.timestamp);
+      d.setHours(0, 0, 0, 0);
+      const b = map[d.toDateString()];
+      if (b) {
+        b.sessions += 1;
+        b.kcal += Number(l.kcal) || 0;
+        b.min += Number(l.durationMin) || 0;
+      }
+    });
+    const totalSessions = buckets.reduce((s, b) => s + b.sessions, 0);
+    const totalKcal = buckets.reduce((s, b) => s + b.kcal, 0);
+    const totalMin = buckets.reduce((s, b) => s + b.min, 0);
+    const walksCount = Array.isArray(ws.walkHistory) ? ws.walkHistory.length : 0;
+    const maxK = Math.max(150, ...buckets.map((b) => b.kcal));
+
+    const svg = $('weeklyBarsSvg');
+    if (svg) {
+      svg.innerHTML = buckets.map((b, i) => {
+        const x = 10 + i * 28;
+        const h = Math.max(4, Math.round((b.kcal / maxK) * 40));
+        const y = 48 - h;
+        const fill = b.kcal > 0 ? '#2dd4bf' : 'rgba(148,163,184,0.22)';
+        return '<rect x="' + x + '" y="' + y + '" width="18" height="' + h + '" rx="4" fill="' + fill + '" />' +
+          '<text x="' + (x + 9) + '" y="62" text-anchor="middle" fill="#94a3b8" font-size="8.5" font-weight="700">' + b.label + '</text>';
+      }).join('');
+    }
+    if ($('weeklyStatsText')) {
+      $('weeklyStatsText').textContent = totalSessions + ' buổi tập • ' + totalMin + ' phút • ~' + totalKcal + ' kcal' + (walksCount ? (' • ' + walksCount + ' buổi đi bộ') : '');
+    }
+    if ($('weeklyVerdictText')) {
+      if (totalSessions >= 5) $('weeklyVerdictText').textContent = '🔥 Đánh giá AI: Xuất sắc! Tuần này đốt mỡ cực đều — giữ phong độ nhé!';
+      else if (totalSessions >= 3) $('weeklyVerdictText').textContent = '💪 Đánh giá AI: Tiến độ tốt! Thêm 1–2 buổi nữa là tối ưu giảm mỡ.';
+      else if (totalSessions >= 1) $('weeklyVerdictText').textContent = '🌱 Đánh giá AI: Khởi đầu tốt! Cố gắng duy trì ít nhất 4 buổi/tuần nhé.';
+      else $('weeklyVerdictText').textContent = 'Hoàn thành buổi tập đầu tiên để AI đánh giá tiến độ tuần nhé!';
+    }
+  }
+
+  const hiitState = { running: false, phase: 'work', round: 1, totalRounds: 8, workSec: 20, restSec: 10, remainSec: 20, timerId: null };
+
+  function parseHiitPreset() {
+    const raw = ($('hiitPresetSelect') && $('hiitPresetSelect').value) || '20/10/8';
+    const parts = raw.split('/').map((x) => parseInt(x, 10));
+    return { work: parts[0] || 20, rest: parts[1] || 10, rounds: parts[2] || 8 };
+  }
+
+  function renderHiit() {
+    if ($('hiitTimerDisplay')) $('hiitTimerDisplay').textContent = formatClock(hiitState.remainSec);
+    if ($('hiitPhaseBadge')) {
+      $('hiitPhaseBadge').textContent = !hiitState.running
+        ? 'Sẵn sàng'
+        : (hiitState.phase === 'work' ? '🔥 BÙNG NỔ' : '💨 NGHỈ');
+    }
+    if ($('hiitRoundText')) {
+      $('hiitRoundText').textContent = 'Vòng ' + hiitState.round + ' / ' + hiitState.totalRounds + (hiitState.running ? (hiitState.phase === 'work' ? ' • Tập hết sức!' : ' • Hít thở sâu!') : ' • Sẵn sàng bùng nổ!');
+    }
+    if ($('hiitStartBtn')) $('hiitStartBtn').textContent = hiitState.running ? '⏸ Tạm dừng' : '▶ Bắt đầu';
+  }
+
+  function startHiit() {
+    if (hiitState.running) return;
+    hiitState.running = true;
+    if (Watch.getStatus().bleConnected && Watch.setDynamicHr) Watch.setDynamicHr(true);
+    playBeep(880, 160);
+    speakVi('Bắt đầu HIIT, bùng nổ!');
+    Watch.pushToWatch({ title: '⚡ Bắt đầu HIIT!', body: hiitState.totalRounds + ' vòng • Tự đo nhịp tim!', header: 'TABATA / HIIT', kind: 'workout' });
+    hiitState.timerId = setInterval(() => {
+      hiitState.remainSec -= 1;
+      if (hiitState.remainSec <= 3 && hiitState.remainSec > 0) playBeep(580, 80);
+      if (hiitState.remainSec <= 0) {
+        if (hiitState.phase === 'work') {
+          if (hiitState.round >= hiitState.totalRounds) {
+            clearInterval(hiitState.timerId);
+            hiitState.timerId = null;
+            hiitState.running = false;
+            if (Watch.getStatus().bleConnected && Watch.setDynamicHr) Watch.setDynamicHr(false);
+            const totalMin = Math.max(1, Math.round(((hiitState.workSec + hiitState.restSec) * hiitState.totalRounds) / 60));
+            const estKcal = Math.round(totalMin * 11);
+            Store.recordSession({ dayIndex: Store.getTodayDayIndex(), dayTitle: 'Tabata / HIIT', durationMin: totalMin, kcal: estKcal, avgHr: Watch.getStatus().heartRate || null, rpe: 'rpe_ok' });
+            playBeep(1040, 240);
+            speakVi('Xuất sắc! Hoàn thành bài HIIT!');
+            Watch.pushToWatch({ title: '🔥 Xong HIIT!', body: totalMin + ' phút • ~' + estKcal + ' kcal', header: 'HOÀN THÀNH', kind: 'upgrade' });
+            showToast('🔥 Hoàn thành HIIT (' + totalMin + 'p, ~' + estKcal + ' kcal)!');
+            resetHiit();
+            renderPlanTab();
+            return;
+          }
+          hiitState.phase = 'rest';
+          hiitState.remainSec = hiitState.restSec;
+          playBeep(500, 140);
+          speakVi('Nghỉ!');
+        } else {
+          hiitState.phase = 'work';
+          hiitState.round += 1;
+          hiitState.remainSec = hiitState.workSec;
+          playBeep(880, 140);
+          speakVi('Vòng ' + hiitState.round + ', bùng nổ!');
+        }
+      }
+      renderHiit();
+    }, 1000);
+    renderHiit();
+  }
+
+  function pauseHiit() {
+    hiitState.running = false;
+    clearInterval(hiitState.timerId);
+    hiitState.timerId = null;
+    renderHiit();
+  }
+
+  function resetHiit() {
+    pauseHiit();
+    const p = parseHiitPreset();
+    hiitState.phase = 'work';
+    hiitState.round = 1;
+    hiitState.workSec = p.work;
+    hiitState.restSec = p.rest;
+    hiitState.totalRounds = p.rounds;
+    hiitState.remainSec = p.work;
+    renderHiit();
+  }
+
   // ==================== BODY METRICS & MACROS (v2.4.0) ====================
   const BODY_METRICS_KEY = 'goojodoq_body_metrics_v1';
   const WEIGHT_HIST_KEY = 'goojodoq_weight_history_v1';
@@ -1453,6 +1661,7 @@
   const SPO2_HIST_KEY = 'goojodoq_spo2_history_v1';
   let lastRecordedHr = 0;
   let lastRecordedSpo2 = 0;
+  let lastPastHrSig = '';
 
   function loadMetricHistory(key) {
     try {
@@ -1496,6 +1705,17 @@
   }
 
   function updateMetricChartsFromStatus(ws) {
+    if (Array.isArray(ws.pastHrSamples) && ws.pastHrSamples.length) {
+      const sig = ws.pastHrSamples.join(',');
+      if (sig !== lastPastHrSig) {
+        lastPastHrSig = sig;
+        const merged = ws.pastHrSamples.slice(-24).map((bpm, idx) => ({
+          v: Number(bpm),
+          t: Date.now() - (ws.pastHrSamples.length - idx) * 300000
+        }));
+        try { localStorage.setItem(HR_HIST_KEY, JSON.stringify(merged)); } catch (e) { /* ignore */ }
+      }
+    }
     if (ws.heartRate && ws.heartRate !== lastRecordedHr) {
       lastRecordedHr = ws.heartRate;
       pushMetricSample(HR_HIST_KEY, ws.heartRate);
@@ -2547,7 +2767,8 @@
           hrHistory: loadMetricHistory(HR_HIST_KEY),
           spo2History: loadMetricHistory(SPO2_HIST_KEY),
           bodyMetrics: loadBodyMetrics(),
-          weightHistory: loadMetricHistory(WEIGHT_HIST_KEY)
+          weightHistory: loadMetricHistory(WEIGHT_HIST_KEY),
+          dailyMeals: loadAllMeals()
         };
         const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -2576,6 +2797,7 @@
           if (Array.isArray(data.spo2History)) localStorage.setItem(SPO2_HIST_KEY, JSON.stringify(data.spo2History));
           if (data.bodyMetrics && typeof data.bodyMetrics === 'object') localStorage.setItem(BODY_METRICS_KEY, JSON.stringify(data.bodyMetrics));
           if (Array.isArray(data.weightHistory)) localStorage.setItem(WEIGHT_HIST_KEY, JSON.stringify(data.weightHistory));
+          if (data.dailyMeals && typeof data.dailyMeals === 'object') localStorage.setItem(MEAL_LOG_KEY, JSON.stringify(data.dailyMeals));
           renderHeader();
           renderPlanTab();
           renderChat();
@@ -2589,6 +2811,72 @@
       };
       reader.readAsText(file);
     });
+
+    // Meal Logger, Weekly Report & Tabata/HIIT bindings (v2.6.0)
+    document.querySelectorAll('[data-meal-name]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        addMealEntry(chip.dataset.mealName, chip.dataset.mealKcal, chip.dataset.mealPro);
+      });
+    });
+    $('addMealBtn').addEventListener('click', () => {
+      const name = ($('mealNameInput').value || '').trim();
+      const kcal = parseInt($('mealKcalInput').value, 10) || 0;
+      const pro = parseInt($('mealProInput').value, 10) || 0;
+      if (!name || kcal <= 0) {
+        showToast('Nhập tên món ăn & số kcal nhé!');
+        return;
+      }
+      addMealEntry(name, kcal, pro);
+      $('mealNameInput').value = '';
+      $('mealKcalInput').value = '';
+      $('mealProInput').value = '';
+    });
+    $('mealLogList').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-del-meal]');
+      if (!btn) return;
+      const idx = parseInt(btn.dataset.delMeal, 10);
+      const list = getTodayMeals();
+      list.splice(idx, 1);
+      saveTodayMeals(list);
+      renderDailyMeals();
+    });
+    $('clearMealsBtn').addEventListener('click', () => {
+      saveTodayMeals([]);
+      renderDailyMeals();
+      showToast('🗑 Đã xóa nhật ký ăn uống hôm nay.');
+    });
+    $('pushMealSummaryBtn').addEventListener('click', async () => {
+      const meals = getTodayMeals();
+      const targets = getMacroTargets();
+      const kcal = meals.reduce((s, x) => s + (Number(x.kcal) || 0), 0);
+      const pro = meals.reduce((s, x) => s + (Number(x.protein) || 0), 0);
+      const res = await Watch.pushToWatch({
+        title: '🍽 Dinh dưỡng hôm nay',
+        body: kcal + '/' + targets.kcal + ' kcal • Đạm ' + pro + '/' + targets.protein + 'g',
+        header: 'DINH DƯỠNG',
+        kind: 'workout'
+      });
+      showToast('📡 ' + (res && res.label ? res.label : 'Đã đẩy lên FB058!'));
+    });
+    $('pushWeeklyReportBtn').addEventListener('click', async () => {
+      renderWeeklyAnalytics();
+      const summary = ($('weeklyStatsText') && $('weeklyStatsText').textContent) || 'Báo cáo tuần';
+      const res = await Watch.pushToWatch({
+        title: '📊 Báo cáo 7 ngày',
+        body: summary,
+        header: 'BÁO CÁO TUẦN',
+        kind: 'upgrade'
+      });
+      showToast('📡 ' + (res && res.label ? res.label : 'Đã đẩy báo cáo tuần lên FB058!'));
+    });
+    $('hiitPresetSelect').addEventListener('change', () => {
+      if (!hiitState.running) resetHiit();
+    });
+    $('hiitStartBtn').addEventListener('click', () => {
+      if (hiitState.running) pauseHiit();
+      else startHiit();
+    });
+    $('hiitResetBtn').addEventListener('click', resetHiit);
 
     // Body Metrics & Fat-Loss Macro Tracker
     $('saveBodyMetricsBtn').addEventListener('click', () => {

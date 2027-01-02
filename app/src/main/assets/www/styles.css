@@ -2351,3 +2351,91 @@ button, input, select {
   color: var(--teal-bright);
   margin-top: 2px;
 }
+
+.meal-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.meal-bar-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  margin-top: 3px;
+}
+
+.meal-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f59e0b, #fb7185);
+  transition: width 0.25s ease;
+}
+
+.meal-bar-fill.pro {
+  background: linear-gradient(90deg, #2dd4bf, #a3e635);
+}
+
+.meal-custom-row {
+  display: grid;
+  grid-template-columns: 1.6fr 0.75fr 0.75fr auto;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.meal-custom-row input {
+  width: 100%;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px 7px;
+  color: var(--text);
+  font-size: 0.78rem;
+}
+
+.meal-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.meal-log-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 5px 8px;
+  font-size: 0.73rem;
+}
+
+.meal-log-item button {
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0 4px;
+  font-size: 0.85rem;
+}
+
+.weekly-svg {
+  width: 100%;
+  height: 66px;
+  display: block;
+}
+
+.hiit-display {
+  text-align: center;
+  font-size: 2.2rem;
+  font-weight: 900;
+  color: #fb923c;
+  padding: 8px 0;
+  border-radius: 14px;
+  background: rgba(251, 146, 60, 0.1);
+  border: 1px solid rgba(251, 146, 60, 0.35);
+  letter-spacing: 0.06em;
+}

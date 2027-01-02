@@ -253,6 +253,52 @@
           <button id="askAiBodyBtn" class="btn btn-ai btn-xs" style="width:100%; margin-top:8px;" type="button">✨ Hỏi HLV AI tối ưu theo cân nặng</button>
         </div>
 
+        <!-- Daily Vietnamese Meal & Macro Logger -->
+        <div class="card">
+          <div class="section-head" style="margin:0 0 8px;">
+            <h3 class="card-title" style="margin:0;">🍽 Nhật ký Ăn uống hôm nay</h3>
+            <button id="clearMealsBtn" class="btn btn-ghost btn-xs" type="button">🗑 Xóa ngày</button>
+          </div>
+          <div class="meal-bars">
+            <div class="meal-bar-row">
+              <div class="chart-head"><span>Calo nạp</span><strong id="mealKcalProgressText">0 / 1800 kcal</strong></div>
+              <div class="meal-bar-track"><div id="mealKcalFill" class="meal-bar-fill" style="width:0%"></div></div>
+            </div>
+            <div class="meal-bar-row">
+              <div class="chart-head"><span>Protein (đạm)</span><strong id="mealProteinProgressText">0 / 120g</strong></div>
+              <div class="meal-bar-track"><div id="mealProteinFill" class="meal-bar-fill pro" style="width:0%"></div></div>
+            </div>
+          </div>
+          <div class="chip-scroll" style="margin:8px 0 6px;">
+            <button class="prompt-chip" type="button" data-meal-name="Cơm trắng" data-meal-kcal="200" data-meal-pro="4">🍚 Cơm (+200)</button>
+            <button class="prompt-chip" type="button" data-meal-name="Ức gà 150g" data-meal-kcal="240" data-meal-pro="45">🍗 Ức gà (+45g đạm)</button>
+            <button class="prompt-chip" type="button" data-meal-name="2 Trứng luộc" data-meal-kcal="150" data-meal-pro="12">🥚 2 Trứng</button>
+            <button class="prompt-chip" type="button" data-meal-name="Thịt bò / Cá 150g" data-meal-kcal="260" data-meal-pro="35">🥩 Bò / Cá</button>
+            <button class="prompt-chip" type="button" data-meal-name="Whey / Sữa đạm" data-meal-kcal="130" data-meal-pro="24">🥛 Whey</button>
+            <button class="prompt-chip" type="button" data-meal-name="Rau &amp; trái cây" data-meal-kcal="80" data-meal-pro="2">🥗 Rau / Quả</button>
+            <button class="prompt-chip" type="button" data-meal-name="Phở / Bún" data-meal-kcal="450" data-meal-pro="25">🍜 Phở / Bún</button>
+          </div>
+          <div class="meal-custom-row">
+            <input id="mealNameInput" type="text" placeholder="Tên món ăn..." />
+            <input id="mealKcalInput" type="number" min="10" max="3000" placeholder="Kcal" />
+            <input id="mealProInput" type="number" min="0" max="200" placeholder="Đạm(g)" />
+            <button id="addMealBtn" class="btn btn-primary btn-xs" type="button">+</button>
+          </div>
+          <div id="mealLogList" class="meal-log-list"></div>
+          <button id="pushMealSummaryBtn" class="btn btn-outline btn-xs" style="width:100%; margin-top:8px;" type="button">📡 Đẩy tổng dinh dưỡng lên FB058</button>
+        </div>
+
+        <!-- 7-Day Weekly Analytics Report -->
+        <div class="card">
+          <div class="section-head" style="margin:0 0 8px;">
+            <h3 class="card-title" style="margin:0;">📊 Báo cáo Tuần (7 ngày)</h3>
+            <button id="pushWeeklyReportBtn" class="btn btn-outline btn-xs" type="button">📡 Đẩy lên FB058</button>
+          </div>
+          <svg id="weeklyBarsSvg" viewBox="0 0 210 66" class="weekly-svg"></svg>
+          <div class="setting-sub" id="weeklyStatsText" style="margin-top:6px;">0 buổi tập • 0 phút • ~0 kcal</div>
+          <div class="setting-sub" id="weeklyVerdictText" style="margin-top:3px; color:#6ee7b7;">Hoàn thành buổi tập đầu tiên để AI đánh giá tiến độ tuần nhé!</div>
+        </div>
+
         <!-- Upgrade history -->
         <div class="card history-card">
           <button id="toggleHistoryBtn" class="collapse-head" type="button" aria-expanded="false">
@@ -356,6 +402,25 @@
             <button id="wkPlayPauseBtn" class="btn btn-ghost btn-xs" type="button" title="Phát/Tạm dừng">⏯</button>
             <button id="wkNextTrackBtn" class="btn btn-ghost btn-xs" type="button" title="Bài tiếp">⏭</button>
             <span id="wkMusicLabel" class="mini-music-label">🎵 Điều khiển nhạc</span>
+          </div>
+        </div>
+
+        <!-- Dedicated Tabata / HIIT Fat-Burn Timer -->
+        <div class="card" style="margin-top:12px;">
+          <div class="section-head" style="margin:0 0 6px;">
+            <h3 class="card-title" style="margin:0;">⚡ Tabata / HIIT Đốt mỡ nhanh</h3>
+            <span class="inline-tag" id="hiitPhaseBadge">Sẵn sàng</span>
+          </div>
+          <div class="hiit-display" id="hiitTimerDisplay">00:20</div>
+          <div class="setting-sub" id="hiitRoundText" style="text-align:center; margin-top:4px;">Vòng 1 / 8 • Sẵn sàng bùng nổ!</div>
+          <div class="sensor-controls-row" style="margin-top:8px;">
+            <select id="hiitPresetSelect" class="time-input">
+              <option value="20/10/8" selected>Tabata 20/10 × 8 (4p)</option>
+              <option value="30/15/8">HIIT 30/15 × 8 (6p)</option>
+              <option value="40/20/10">HIIT 40/20 × 10 (10p)</option>
+            </select>
+            <button id="hiitStartBtn" class="btn btn-primary btn-xs" type="button">▶ Bắt đầu</button>
+            <button id="hiitResetBtn" class="btn btn-ghost btn-xs" type="button">↺ Đặt lại</button>
           </div>
         </div>
       </section>
@@ -858,7 +923,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <span class="version-badge" id="appVersionLabel">v2.5.0 Native</span>
+            <span class="version-badge" id="appVersionLabel">v2.6.0 Native</span>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>

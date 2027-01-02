@@ -80,6 +80,7 @@
     walkGpsDistanceM: 0,
     walkPaceText: '',
     walkRoute: [],
+    pastHrSamples: [],
     scannedDevices: [],
     listeners: new Set(),
     logListeners: new Set()
@@ -195,6 +196,12 @@
           if (Array.isArray(parsedRoute)) state.walkRoute = parsedRoute;
         } catch (e) { /* ignore */ }
       }
+      if (s.pastHrSamplesJson) {
+        try {
+          const parsedHr = JSON.parse(s.pastHrSamplesJson);
+          if (Array.isArray(parsedHr)) state.pastHrSamples = parsedHr;
+        } catch (e) { /* ignore */ }
+      }
       state.scannedDevices = Array.isArray(s.scannedDevices) ? s.scannedDevices : [];
       emit();
     } catch (e) {
@@ -289,6 +296,7 @@
       walkGpsDistanceM: state.walkGpsDistanceM,
       walkPaceText: state.walkPaceText,
       walkRoute: state.walkRoute,
+      pastHrSamples: state.pastHrSamples,
       scannedDevices: state.scannedDevices,
       isSecure: true,
       supportsBle: hasNative(),

@@ -110,6 +110,7 @@ object WatchStateBus {
     var walkGpsDistanceM: Int = 0
     var walkPaceText: String = ""
     var walkRouteJson: String = "[]"
+    var pastHrSamplesJson: String = "[]"
 
     private val scannedMap = LinkedHashMap<String, ScannedDevice>()
     private val logs = ArrayDeque<LogItem>()
@@ -217,6 +218,7 @@ object WatchStateBus {
             root.put("walkGpsDistanceM", walkGpsDistanceM)
             root.put("walkPaceText", walkPaceText)
             root.put("walkRouteJson", walkRouteJson)
+            root.put("pastHrSamplesJson", pastHrSamplesJson)
 
             val devArr = JSONArray()
             scannedMap.values.sortedByDescending { it.rssi }.take(20).forEach { d ->

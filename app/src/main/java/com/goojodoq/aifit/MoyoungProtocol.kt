@@ -414,6 +414,7 @@ object MoyoungProtocol {
         object CameraShutter : WatchEvent()
         object CameraClosed : WatchEvent()
         data class SleepData(val summary: SleepSummary) : WatchEvent()
+        data class PastHeartRate(val packetIndex: Int, val samples: List<Int>) : WatchEvent()
         data class RawFrame(val cmd: Int, val payload: ByteArray) : WatchEvent()
     }
 
@@ -475,6 +476,19 @@ object MoyoungProtocol {
             CMD_SYNC_SLEEP -> {
                 val summary = parseSleepPayload(payload)
                 if (summary != null) WatchEvent.SleepData(summary) else WatchEvent.RawFrame(cmd, payload)
+            }
+            CMD_QUERY_PAST_HR_1 -> {
+                if (payload.size >= 2) {
+                    val idx = payload[0].toInt() and 0xFF
+                    val samples = mutableListOf<Int>()
+                    for (i in 1 until payload.size) {
+                        val bpm = payload[i].toInt() and 0xFF
+                        if (bpm in 30..240) samples.add(bpm)
+                    }
+                    WatchEvent.PastHeartRate(idx, samples)
+                } else {
+                    WatchEvent.RawFrame(cmd, payload)
+                }
             }
             else -> WatchEvent.RawFrame(cmd, payload)
         }
