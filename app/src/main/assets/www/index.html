@@ -45,37 +45,6 @@
         </button>
       </div>
     </header>
-
-    <!-- Primary Navigation (top sticky bar so bottom-right badges never overlap tabs) -->
-    <nav class="bottom-nav" aria-label="Điều hướng chính">
-      <button class="nav-btn active" type="button" data-tab="tab-plan">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="4" y="4" width="16" height="16" rx="3" />
-          <path d="M8 9h8M8 13h8M8 17h5" stroke-linecap="round" />
-        </svg>
-        <span>Giáo Án</span>
-      </button>
-      <button class="nav-btn" type="button" data-tab="tab-workout">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" stroke-linejoin="round" />
-        </svg>
-        <span>Tập Ngay</span>
-      </button>
-      <button class="nav-btn" type="button" data-tab="tab-ai">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3z" stroke-linejoin="round" />
-        </svg>
-        <span>Trợ Lý AI</span>
-      </button>
-      <button class="nav-btn" type="button" data-tab="tab-watch">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="6" y="5" width="12" height="14" rx="3.5" />
-          <path d="M9 2h6M9 22h6" stroke-linecap="round" />
-          <circle cx="12" cy="12" r="2.2" />
-        </svg>
-        <span>Đồng Hồ</span>
-      </button>
-    </nav>
     </div>
 
     <!-- In-App APK Self-Update Banner (auto shown when newer GitHub Release exists) -->
@@ -112,7 +81,7 @@
         <div class="hero-card">
           <div class="hero-top">
             <div>
-              <div class="hero-kicker">LỘ TRÌNH RIÊNG • TẠI NHÀ</div>
+              <div class="hero-kicker">Lộ trình cá nhân • Tại nhà</div>
               <h1 class="hero-title" id="heroGoalTitle">Giảm mỡ & Tăng cơ</h1>
             </div>
             <div class="level-chip">
@@ -169,8 +138,8 @@
           <div id="weekStreakBar" class="week-streak-bar" aria-label="Chuỗi ngày tập tuần này"></div>
 
           <div class="hero-cta-row">
-            <button id="aiUpgradeBtn" class="btn btn-ai" type="button">
-              <span>✨ AI Nâng Cấp</span>
+            <button id="aiUpgradeBtn" class="btn btn-outline" type="button">
+              <span>Nâng cấp AI</span>
             </button>
             <button id="startTodayBtn" class="btn btn-primary" type="button">
               <span>▶ Bắt đầu tập</span>
@@ -180,22 +149,24 @@
 
         <!-- Clean Sub-Tabs for Tab 1 -->
         <div id="planSubTabs" class="subtab-bar" role="tablist" aria-label="Phân mục giáo án">
-          <button class="subtab-pill active" type="button" data-pfilter="today">📅 Hôm nay</button>
-          <button class="subtab-pill" type="button" data-pfilter="nutrition">🍽 Dinh dưỡng</button>
-          <button class="subtab-pill" type="button" data-pfilter="progress">📊 Tiến độ</button>
+          <button class="subtab-pill active" type="button" data-pfilter="today">Hôm nay</button>
+          <button class="subtab-pill" type="button" data-pfilter="nutrition">Dinh dưỡng</button>
+          <button class="subtab-pill" type="button" data-pfilter="progress">Tiến độ</button>
         </div>
 
         <div id="planTodayPane" data-pcat="today">
+        <!-- Unified Apple Health Glance Summary Card (v5.0.0) -->
+        <div class="apple-glance-group">
         <!-- Smart Personalized Curriculum Card (v4.3.0) -->
         <div id="curriculumSummaryCard" class="curriculum-card">
           <div class="curr-head">
             <div>
-              <div class="curr-kicker">🧬 HỒ SƠ THỂ TRẠNG &amp; GIÁO TRÌNH CHUẨN</div>
+              <div class="curr-kicker">Hồ sơ thể trạng</div>
               <div class="curr-title-row">
                 <strong id="curriculumGoalBadge">Giảm mỡ – Tăng cơ • Cấp 2</strong>
               </div>
             </div>
-            <button id="openCurriculumModalBtn" class="btn btn-ai btn-xs" type="button">⚙ Lập chuẩn</button>
+            <button id="openCurriculumModalBtn" class="btn btn-ai btn-xs" type="button">Chỉnh hồ sơ</button>
           </div>
           <div id="curriculumChipsRow" class="curr-chips-row"></div>
         </div>
@@ -204,7 +175,7 @@
         <div class="readiness-bar" id="readinessCard">
           <div id="readinessScoreBadge" class="readiness-score high">--</div>
           <div class="readiness-text">
-            <strong>🟢 Điểm Sẵn Sàng hôm nay</strong>
+            <strong>Độ sẵn sàng hôm nay</strong>
             <span id="readinessAdviceText">Kết nối FB058 để tính điểm hồi phục từ giấc ngủ, nhịp tim &amp; nước uống.</span>
           </div>
           <button id="pushReadinessBtn" class="btn btn-ghost btn-xs hidden" type="button">📡</button>
@@ -217,10 +188,11 @@
           <div class="habit-pill" id="habitWaterPill">💧 Nước</div>
           <div class="habit-pill" id="habitProteinPill">🍗 Đạm</div>
         </div>
+        </div><!-- /.apple-glance-group -->
 
         <!-- 7-day strip -->
         <div class="section-head">
-          <h2>Lịch tập 7 ngày <span class="muted-tag">Thay 120+ bài cũ</span></h2>
+          <h2>Lịch tập tuần <span class="muted-tag">7 ngày</span></h2>
           <span id="autoPushBadge" class="inline-tag">Tự đẩy FB058: Bật</span>
         </div>
         <div id="dayStrip" class="day-strip" role="tablist" aria-label="Chọn ngày tập"></div>
@@ -493,8 +465,8 @@
 
         <!-- 2-Mode Workout Switcher -->
         <div id="workoutModeSwitch" class="subtab-bar" role="tablist" aria-label="Chế độ tập">
-          <button class="subtab-pill active" type="button" data-wmode="plan">🏋 Theo Giáo Án</button>
-          <button class="subtab-pill" type="button" data-wmode="hiit">⚡ Tabata / HIIT / EMOM</button>
+          <button class="subtab-pill active" type="button" data-wmode="plan">Theo giáo án</button>
+          <button class="subtab-pill" type="button" data-wmode="hiit">HIIT / EMOM</button>
         </div>
 
         <div id="workoutMainPane">
@@ -514,8 +486,8 @@
             </div>
           </div>
           <div class="workout-watch-info">
-            <div class="ww-label">Đang hiển thị trên đồng hồ</div>
-            <div class="ww-status" id="wwPushStatus">⚡ Tự động đẩy bài &amp; đo nhịp tim lên FB058 (chạm đồng hồ nhỏ để gửi lại).</div>
+            <div class="ww-label">Đồng bộ FB058</div>
+            <div class="ww-status" id="wwPushStatus">Tự đẩy bài &amp; đo tim • Chạm để gửi lại</div>
             <div class="ww-actions hidden">
               <button id="repushCurrentBtn" class="btn btn-outline btn-xs" type="button">Đẩy lại lên đồng hồ</button>
               <button id="simHrBtn" class="btn btn-ghost btn-xs" type="button">Đo nhịp tim</button>
@@ -610,10 +582,10 @@
         <div class="ai-header-card">
           <div class="ai-avatar">✨</div>
           <div style="flex:1;">
-            <h2>HLV AI GOOJODOQ</h2>
-            <p id="aiEngineModeLabel">AI nội bộ • Bấm ⚙ Gemini để gắn key / mở Gemini Pro</p>
+            <h2>Trợ lý AI</h2>
+            <p id="aiEngineModeLabel">AI nội bộ • Bấm Gemini để gắn key / mở Pro</p>
           </div>
-          <button id="openGeminiSetupBtn" class="btn btn-ai btn-xs" type="button" title="Kết nối Gemini API / Gemini Pro">⚙ Gemini</button>
+          <button id="openGeminiSetupBtn" class="btn btn-ai btn-xs" type="button" title="Kết nối Gemini API / Gemini Pro">Gemini</button>
           <button id="aiSpeakToggleBtn" class="chip-icon-btn" type="button" title="Bật/tắt AI đọc to câu trả lời">🔇</button>
           <button id="clearChatBtn" class="chip-icon-btn" type="button" title="Xóa lịch sử trò chuyện AI">🗑</button>
         </div>
@@ -697,8 +669,8 @@
         <div id="autoPilotBanner" class="autopilot-banner">
           <span class="autopilot-dot" aria-hidden="true"></span>
           <div style="flex:1; min-width:0;">
-            <strong>🤖 Tự động hóa 24/7: Đang bật</strong>
-            <div class="setting-sub">Tự đồng bộ giờ, bước, tim, ngủ, stress, thời tiết, nhạc, Maps &amp; giáo án</div>
+            <strong>Tự động hóa 24/7</strong>
+            <div class="setting-sub">Giờ • Bước • Tim • Ngủ • Stress • Thời tiết • Nhạc • Maps</div>
           </div>
           <span id="autoPilotLastSync" class="inline-tag">Tự động</span>
         </div>
@@ -726,9 +698,9 @@
 
         <!-- Tab 4 Category Quick-Filter Pills -->
         <div id="watchFilterBar" class="watch-filter-bar" role="tablist" aria-label="Lọc mục đồng hồ">
-          <button class="wfilter-pill active" type="button" data-wfilter="health">❤️ Sức khỏe</button>
-          <button class="wfilter-pill" type="button" data-wfilter="tools">⚡ Tiện ích</button>
-          <button class="wfilter-pill" type="button" data-wfilter="connect">📡 Kết nối</button>
+          <button class="wfilter-pill active" type="button" data-wfilter="health">Sức khỏe</button>
+          <button class="wfilter-pill" type="button" data-wfilter="tools">Tiện ích</button>
+          <button class="wfilter-pill" type="button" data-wfilter="connect">Kết nối</button>
           <button class="wfilter-pill" type="button" data-wfilter="all">Tất cả</button>
         </div>
 
@@ -1323,7 +1295,7 @@
               <h3 class="card-title" style="margin-bottom:2px;">Cập nhật tự động (OTA)</h3>
               <div class="setting-sub" id="otaStatusText">Tự động nhận bản mới từ máy tính & đẩy thông báo lên GOOJODOQ FB058.</div>
             </div>
-            <button class="version-badge version-btn" id="appVersionLabel" type="button" title="Xem tính năng bản v4.5.0 Auto-Pilot">v4.5.0 Auto-Pilot ℹ</button>
+            <button class="version-badge version-btn" id="appVersionLabel" type="button" title="Xem tính năng bản v5.0.0 Apple Design">v5.0 Apple UI ℹ</button>
           </div>
           <div class="wf-actions-row" style="margin-top:8px;">
             <button id="checkUpdateBtn" class="btn btn-outline btn-sm" type="button">🔄 Kiểm tra bản mới</button>
@@ -1359,6 +1331,37 @@
         </div>
       </section>
     </main>
+
+    <!-- Primary Navigation (Authentic iOS Fixed Bottom Tab Bar) -->
+    <nav class="bottom-nav" aria-label="Điều hướng chính">
+      <button class="nav-btn active" type="button" data-tab="tab-plan">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+          <rect x="4" y="4" width="16" height="16" rx="3.5" />
+          <path d="M8 9h8M8 13h8M8 17h5" stroke-linecap="round" />
+        </svg>
+        <span>Giáo Án</span>
+      </button>
+      <button class="nav-btn" type="button" data-tab="tab-workout">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+          <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" stroke-linejoin="round" />
+        </svg>
+        <span>Tập Ngay</span>
+      </button>
+      <button class="nav-btn" type="button" data-tab="tab-ai">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+          <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3z" stroke-linejoin="round" />
+        </svg>
+        <span>Trợ Lý AI</span>
+      </button>
+      <button class="nav-btn" type="button" data-tab="tab-watch">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+          <rect x="6" y="5" width="12" height="14" rx="3.5" />
+          <path d="M9 2h6M9 22h6" stroke-linecap="round" />
+          <circle cx="12" cy="12" r="2.2" />
+        </svg>
+        <span>Đồng Hồ</span>
+      </button>
+    </nav>
   </div>
 
   <!-- Toast notification -->
@@ -1778,10 +1781,11 @@
   <div id="whatsNewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card modal-compact">
       <div class="modal-head">
-        <h3>✨ GOOJODOQ AI Fit v4.5.0 Auto-Pilot</h3>
+        <h3>✨ GOOJODOQ AI Fit v5.0 Apple Design</h3>
         <button class="modal-close" type="button" data-close-modal="whatsNewModal">×</button>
       </div>
       <div class="whatsnew-list">
+        <div>• <strong>Thiết kế chuẩn Apple Health &amp; Fitness+ (v5.0):</strong> Nền đen OLED #000000 sang trọng, thanh tab dưới cố định kiểu iPhone, thẻ tóm tắt gộp gọn 1 khối, ô cảm biến Bento 2×2 &amp; chat iMessage xanh chuẩn iOS</div>
         <div>• <strong>Tự động hóa 24/7 &amp; Giao diện siêu gọn (v4.5.0):</strong> Cắt giảm ~60% nút thừa, tự đồng bộ ngầm giấc ngủ/stress/thể thao/lịch sử tim khi kết nối &amp; mỗi 20 phút, tự đẩy FB058 khi sửa bài, thêm bữa ăn hoặc đổi hồ sơ</div>
         <div>• <strong>Trợ Lý Gemini Pro &amp; Vision (v4.4.0):</strong> Chọn model Gemini 2.5 Pro/Flash/Flash-Lite, nhớ hội thoại nhiều lượt, quét ảnh bữa ăn tự tính Calo/Đạm + lưu 1 chạm, 3 phong cách HLV, và nút 1 chạm copy toàn bộ hồ sơ FB058 mở thẳng app Gemini Pro</div>
         <div>• <strong>Giao diện mượt chuẩn iPhone (v4.2.0):</strong> Kính mờ Liquid Glass, thanh tab &amp; sub-tab trượt lò xo, vuốt trái/phải đổi tab, thông báo Dynamic Island, Bottom Sheet trượt êm, công tắc iOS &amp; rung Taptic nhẹ</div>

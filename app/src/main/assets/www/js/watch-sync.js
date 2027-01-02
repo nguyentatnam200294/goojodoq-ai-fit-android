@@ -837,7 +837,7 @@
 
   function getAppVersionName() {
     if (hasNative()) return global.AndroidWatch.getAppVersionName();
-    return '4.5.0';
+    return '5.0.0';
   }
 
   function openExternalUrl(url) {

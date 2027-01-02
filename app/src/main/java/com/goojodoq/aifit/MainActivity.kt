@@ -122,7 +122,7 @@ class MainActivity : AppCompatActivity(), WatchStateBus.Listener {
         super.onCreate(savedInstanceState)
 
         webView = WebView(this).apply {
-            setBackgroundColor(0xFF05070A.toInt())
+            setBackgroundColor(0xFF000000.toInt())
             overScrollMode = View.OVER_SCROLL_ALWAYS
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
